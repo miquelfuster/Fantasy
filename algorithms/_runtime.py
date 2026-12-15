@@ -22,16 +22,19 @@ class Runtime:
         return max(0.0, self.deadline - perf_counter())
 
     def result(self, status, players=None, **counters):
-        return build_result(
+        result = build_result(
             self.problem, status, players, perf_counter() - self.start, **counters
         )
+        # Incluir la validación y construcción del resultado en la medición.
+        result.elapsed_seconds = perf_counter() - self.start
+        return result
 
     def precheck(self):
         """El estado vacío indica que podemos comenzar la búsqueda."""
         if self.expired():
             return "timeout"
         team = minimum_cost_team(self.problem)
-        if self.expired():
-            return "timeout"
         self.feasible_team = team
-        return "infeasible" if team is None else None
+        if team is None:
+            return "infeasible"  # La inviabilidad ya está demostrada.
+        return "timeout" if self.expired() else None

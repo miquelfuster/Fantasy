@@ -9,7 +9,7 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
     run = Runtime(problem, time_limit)
     status = run.precheck()
     if status:
-        return run.result(status, nodes_explored=0)
+        return run.result(status, run.feasible_team, nodes_explored=0)
     k = sum(problem.quotas.values())
     best = tuple(run.feasible_team)
     best_points = sum(p.points for p in best)

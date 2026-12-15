@@ -1,0 +1,754 @@
+# Fantasy Optimizer
+
+**Optimización matemática de un once de fútbol con presupuesto limitado**
+
+Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
+
+> **Estado: fase de diseño (v0.1).** Este documento es la especificación inicial y guía de trabajo del equipo. Los algoritmos, archivos de código, datos, pruebas e interfaz descritos son objetivos de desarrollo, no funcionalidades ya implementadas. Cada integrante debe leerlo antes de empezar. Las decisiones de alcance pueden modificarse por acuerdo del grupo, actualizando este README y los contratos afectados.
+
+## Índice
+
+1. [Qué vamos a construir](#1-qué-vamos-a-construir)
+2. [Reglas y alcance](#2-reglas-y-alcance)
+3. [Modelo matemático](#3-modelo-matemático)
+4. [Algoritmos](#4-algoritmos)
+5. [Datos y generación de escenarios](#5-datos-y-generación-de-escenarios)
+6. [Arquitectura y contratos compartidos](#6-arquitectura-y-contratos-compartidos)
+7. [Interfaz de usuario](#7-interfaz-de-usuario)
+8. [Instalación y ejecución](#8-instalación-y-ejecución)
+9. [Pruebas de corrección](#9-pruebas-de-corrección)
+10. [Experimentos y análisis de eficiencia](#10-experimentos-y-análisis-de-eficiencia)
+11. [Reparto de trabajo y orden de implementación](#11-reparto-de-trabajo-y-orden-de-implementación)
+12. [Colaboración en GitHub](#12-colaboración-en-github)
+13. [Entrega y presentación](#13-entrega-y-presentación)
+14. [Criterios de finalización](#14-criterios-de-finalización)
+
+## 1. Qué vamos a construir
+
+Fantasy Optimizer será una aplicación interactiva en Python que permita construir automáticamente el mejor once de fútbol posible a partir de un catálogo de jugadores, un presupuesto y una formación táctica.
+
+Cada jugador tendrá un precio, una posición y una puntuación esperada. El sistema seleccionará una combinación que respete las restricciones y trate de maximizar la puntuación conjunta. El problema no consiste en escoger simplemente los once jugadores con más puntos: puede que sean demasiado caros o que no ocupen las posiciones adecuadas.
+
+El usuario podrá:
+
+- Elegir el presupuesto y la formación.
+- Consultar el catálogo y seleccionar el método de optimización.
+- Generar un once y visualizarlo sobre un campo de fútbol.
+- Consultar el coste total, presupuesto restante, puntos, tiempo de ejecución y estado del resultado.
+- Comparar Greedy, fuerza bruta, Backtracking y Branch and Bound sobre la misma instancia.
+- Observar cómo cambia la calidad de la solución y el esfuerzo computacional al aumentar el número de candidatos.
+
+**Pregunta de investigación:** ¿cuánto trabajo de búsqueda podemos evitar mediante podas de factibilidad y cotas de optimalidad, y qué sacrificio de calidad supone elegir una heurística rápida?
+
+La prioridad académica es implementar, entender, justificar y evaluar los algoritmos vistos en clase. La interfaz sirve para mostrar sus resultados; no debe sustituir el análisis matemático.
+
+## 2. Reglas y alcance
+
+### Versión mínima obligatoria (MVP)
+
+| Parámetro | Regla |
+| --- | --- |
+| Presupuesto | 100 M€ por defecto; configurable |
+| Jugadores | Exactamente 11 distintos, sin suplentes |
+| Posiciones | POR, DEF, MED, DEL; una única posición por jugador |
+| Formación 4-3-3 | 1 POR, 4 DEF, 3 MED, 3 DEL |
+| Formación 4-4-2 | 1 POR, 4 DEF, 4 MED, 2 DEL |
+| Formación 3-5-2 | 1 POR, 3 DEF, 5 MED, 2 DEL |
+| Precio | Entero positivo en unidades de 0,1 M€ |
+| Puntos | Entero no negativo; puntuación sintética |
+| Club | Campo informativo; sin límite de jugadores por club |
+| Datos | Sintéticos, reproducibles y sin dependencia de APIs |
+| Objetivo | Maximizar la suma de puntos, sin exceder el presupuesto |
+
+No hay obligación de gastar todo el presupuesto. Si dos equipos tienen la misma puntuación máxima, cualquiera es óptimo; no se exige minimizar el coste como segundo objetivo. Cada algoritmo utilizará desempates deterministas en sus ordenaciones.
+
+El núcleo también admitirá cuotas pequeñas que no sumen once, para poder probar casos a mano. Solo la interfaz de fútbol exigirá once jugadores.
+
+**Fuera del MVP:** fichajes en tiempo real, predicción de puntos, lesiones, capitanes, suplentes, usuarios, bases de datos remotas, ligas privadas, límites por club y despliegue web. Si sobra tiempo se pueden estudiar, pero no se incorporarán antes de que el núcleo y las pruebas funcionen. Una nueva restricción obliga a revisar todos los algoritmos, especialmente la comprobación de factibilidad de Greedy.
+
+El objetivo del catálogo es llegar a 200 candidatos. Esto no significa que los algoritmos exactos tengan que demostrar el óptimo en cinco segundos para todas las entradas. El programa debe informar con honestidad cuando la búsqueda se interrumpe.
+
+## 3. Modelo matemático
+
+Para cada jugador i:
+
+- c_i: precio positivo.
+- p_i: puntos esperados no negativos.
+- x_i: variable binaria; vale 1 si se selecciona y 0 en otro caso.
+- B: presupuesto.
+- I_r: conjunto de jugadores de la posición r.
+- k_r: número de plazas exigidas para esa posición.
+
+Función objetivo:
+
+$$
+\max \sum_{i=1}^{n} p_i x_i
+$$
+
+Restricciones:
+
+$$
+\sum_{i=1}^{n} c_i x_i \le B
+$$
+
+$$
+\sum_{i\in I_r} x_i = k_r \quad \forall r\in\{POR,DEF,MED,DEL\}
+$$
+
+$$
+x_i\in\{0,1\}
+$$
+
+Las cuotas implican que la suma de jugadores seleccionados sea 11 cuando se usa una formación de fútbol. Es una variante de mochila 0/1 con cuotas exactas por posición. Si permitimos variar el tamaño del equipo, el problema general incluye la mochila de cardinalidad fija y es combinatorio; no debemos afirmar que el caso de exactamente once jugadores sea NP-difícil sin justificarlo.
+
+### Comprobación inicial de factibilidad
+
+Para cada posición, seleccionar los k_r jugadores más baratos. Si faltan jugadores en alguna posición, no existe solución. Si la suma de esos precios mínimos supera B, tampoco existe solución. En cualquier otro caso, esa plantilla mínima ya es una solución factible. Esta comprobación es necesaria y suficiente bajo las reglas del MVP y se compartirá entre los cuatro métodos.
+
+### Por qué no basta la fuerza bruta
+
+Antes de imponer cuotas o presupuesto, elegir 11 jugadores de n candidatos implica evaluar hasta C(n,11) combinaciones. Para n = 100 existen 141.629.804.643.600 combinaciones. Las cuotas reducen el número de combinaciones válidas, pero explorar todas puede seguir siendo impracticable. Por ello compararemos métodos de búsqueda y poda.
+
+## 4. Algoritmos
+
+### 4.0 Reglas comunes
+
+Los cuatro métodos deben resolver exactamente el modelo anterior. Reciben el mismo objeto Problem, no modifican la entrada y devuelven un Result común. No pueden importar Streamlit ni cargar archivos por su cuenta. La lógica de selección se implementará en Python; no se utilizará un solver externo para sustituir los algoritmos que debemos estudiar. Se permiten estructuras y herramientas estándar como itertools y dataclasses.
+
+Los métodos tendrán un límite de tiempo cooperativo. Deben comprobarlo durante la búsqueda y el preprocesamiento; una pequeña operación indivisible puede terminar después del límite. El tiempo incluye la preparación propia del algoritmo, incluida la solución inicial de B&B, pero no la lectura del CSV ni el dibujo de la interfaz.
+
+### 4.1 Fuerza bruta — referencia exacta
+
+**Archivo:** `algorithms/brute_force.py`
+
+Enumerar todas las combinaciones de tamaño k (k = suma de cuotas), comprobar si cumplen presupuesto y posiciones, y guardar la de mayor puntuación.
+
+```text
+mejor = ninguna
+para cada combinación de k jugadores:
+    comprobar límite temporal
+    si cumple todas las restricciones:
+        si mejora los puntos de mejor:
+            mejor = combinación
+si terminó la enumeración:
+    devolver óptimo o inviabilidad
+si se interrumpió:
+    devolver timeout y mejor equipo encontrado, si existe
+```
+
+Usar itertools.combinations sin materializar todas las combinaciones. No detenerse en la primera solución factible. La finalidad es obtener una referencia fiable en casos pequeños y evidenciar el crecimiento del coste.
+
+### 4.2 Greedy — heurística de referencia
+
+**Archivo:** `algorithms/greedy.py`
+
+Ordenar los jugadores por puntos/precio descendente, con desempate por ID ascendente. Para evitar errores en empates se puede comparar razones mediante productos cruzados o Fraction de la biblioteca estándar.
+
+Una versión ingenua que selecciona a cualquiera que quepa en el presupuesto puede quedarse sin dinero para completar el equipo. La versión obligatoria añade una comprobación de completitud:
+
+1. Comprobar la factibilidad inicial.
+2. Recorrer la lista ordenada.
+3. Si no queda plaza de la posición o el jugador supera el saldo, descartarlo.
+4. Si encaja, calcular el coste mínimo para cubrir las plazas restantes usando solo los candidatos que todavía no se han procesado.
+5. Aceptar únicamente si las plazas restantes se pueden cubrir con el saldo que quedaría después de aceptarlo; si no, descartar.
+6. Finalizar cuando todas las plazas estén cubiertas.
+
+La comprobación mantiene el invariante de que existe una extensión factible entre los candidatos restantes. Si incluir al jugador no admite extensión, cualquier extensión factible que existiera antes necesariamente lo excluye. Así Greedy encuentra una plantilla factible cuando existe y termina sin interrupciones, pero **no garantiza maximizar los puntos**.
+
+Para implementar esta comprobación en O(n) por candidato, precalcular listas ordenadas por precio para cada posición y un mapa del índice de cada jugador en el orden Greedy; al recorrerlas, ignorar índices ya procesados. No ordenar todo de nuevo en cada iteración.
+
+Un Greedy que termina con equipo devolverá feasible, no optimal, aunque por casualidad coincida con el resultado exacto.
+
+### 4.3 Backtracking — poda de factibilidad
+
+**Archivo:** `algorithms/backtracking.py`
+
+Ordenar por puntos descendentes e ID ascendente. Recorrer un árbol de decisiones binarias: incluir o excluir al siguiente jugador. Mantener el índice, el equipo parcial, el coste, los puntos y las cuotas pendientes.
+
+Podar en cuanto:
+
+- El coste supera el presupuesto.
+- Una posición queda sobreocupada.
+- No hay suficientes candidatos restantes de alguna posición.
+- Opcionalmente, el coste mínimo de completar las cuotas supera el saldo (si se implementa, debe usarse también en B&B para comparar de forma justa).
+
+Precalcular los conteos de candidatos restantes por posición para que esa comprobación sea O(1), pues hay cuatro posiciones. Se puede almacenar una tabla de sufijos de n+1 filas y cuatro columnas.
+
+Al encontrar una plantilla completa, actualizar la mejor conocida y seguir buscando. No añadir una cota sobre los puntos en este método: esa es la diferencia principal con B&B.
+
+```text
+explorar(i, equipo, coste, puntos, cuotas_pendientes):
+    comprobar tiempo y contar nodo
+    si no se puede completar el estado: podar y retornar
+    si todas las cuotas están cubiertas:
+        actualizar mejor si corresponde
+        retornar
+    si quedan candidatos:
+        explorar incluyendo jugador i
+        deshacer inclusión
+        explorar excluyendo jugador i
+```
+
+Usar una lista mutable con append/pop y actualizar los contadores sin copiar toda la entrada en cada llamada. Guardar una copia de la mejor solución, nunca una referencia al equipo mutable.
+
+### 4.4 Branch and Bound — algoritmo principal
+
+**Archivo:** `algorithms/branch_and_bound.py`
+
+Usar el mismo orden y las mismas podas de factibilidad que Backtracking. Añadir una cota superior de puntos: una estimación optimista de lo mejor que puede conseguir cualquier solución descendiente.
+
+**Incumbente:** mejor solución factible encontrada. Inicializarla con Greedy cuando haya tiempo suficiente. El tiempo gastado por Greedy forma parte del tiempo total de B&B; pasarle únicamente el tiempo restante. Si no devuelve equipo, seguir la búsqueda si queda tiempo.
+
+**Cota obligatoria U_pos:** sumar los puntos ya seleccionados y, para cada posición, los mejores puntos de los jugadores restantes hasta cubrir sus plazas pendientes, ignorando el presupuesto.
+
+$$
+U_{pos}=P_{actual}+\sum_r \operatorname{TopSum}_{q_r}(I_r\cap R)
+$$
+
+Aquí q_r son las plazas pendientes y R los jugadores no procesados. Dado que la cota ignora una restricción (presupuesto), cualquier solución factible de esa rama tendrá como máximo esos puntos. Al ordenar por puntos, basta recorrer el sufijo una vez, tomando como máximo q_r elementos de cada posición.
+
+Ejemplo: el equipo parcial tiene 60 puntos, falta un portero y dos defensas. Los mejores puntos restantes son 12 para porteros y 20, 17 para defensas. La cota es 60 + 12 + 20 + 17 = 109. Si la mejor plantilla encontrada ya tiene 112 puntos, podemos descartar esa rama sin perder una solución mejor.
+
+```mermaid
+flowchart TD
+    A["Estado parcial"] --> B{"¿Factible y completable?"}
+    B -->|No| C["Poda de factibilidad"]
+    B -->|Sí| D{"¿Equipo completo?"}
+    D -->|Sí| E["Actualizar incumbente si mejora"]
+    D -->|No| F["Calcular cota superior"]
+    F --> G{"¿Cota <= mejor puntuación?"}
+    G -->|Sí| H["Poda por cota"]
+    G -->|No| I["Explorar inclusión y exclusión"]
+    I --> A
+```
+
+La poda por cota solo se aplica cuando existe una incumbente factible. Si la cota es igual a su puntuación, también podemos podar porque no buscamos todos los empates. Si termina la búsqueda, la incumbente es óptima. Si hay timeout, es únicamente la mejor solución conocida, no un óptimo demostrado.
+
+**Ampliación opcional:** cota de mochila fraccionaria U_frac que usa el presupuesto restante e ignora las cuotas, permitiendo fracciones de jugadores. Ordenar por puntos/precio, llenar la capacidad y fraccionar el último elemento. La cota combinada min(U_pos, U_frac) es válida y puede ser más ajustada. Usar aritmética exacta o redondeo hacia arriba seguro para no podar por errores de coma flotante. Medir si el coste de calcularla compensa los nodos ahorrados. No es requisito inicial.
+
+### 4.5 Complejidad esperada
+
+Sea n el número de candidatos y k la suma de cuotas. El análisis corresponde a las implementaciones propuestas; se revisará cuando tengamos código final.
+
+| Método | Tiempo, cota superior de peor caso | Espacio auxiliar | Garantía si termina |
+| --- | --- | --- | --- |
+| Fuerza bruta | O(k · C(n,k) + n log n) | O(n+k) | Óptimo |
+| Greedy con completitud | O(n² + n log n) | O(n) | Factible, no necesariamente óptimo |
+| Backtracking | O(2^n + n log n), con podas O(1) por nodo | O(n+k) | Óptimo |
+| Branch and Bound | O(n · 2^n + n log n), cota O(n) por nodo | O(n+k) | Óptimo |
+
+Las cotas incluyen preprocesamiento O(n log n). Si se añade a Backtracking una comprobación O(n) del coste mínimo en cada nodo, su cota pasa a O(n · 2^n + n log n). El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
+
+## 5. Datos y generación de escenarios
+
+**Archivos:** `data/players.csv`, `data/demo_small.csv`, `data/generate_players.py`.
+
+Formato CSV UTF-8, separador coma y cabecera obligatoria:
+
+```csv
+id,name,position,club,price_units,points
+1,Portero A,POR,Club Azul,80,120
+2,Defensa A,DEF,Club Rojo,70,105
+3,Centrocampista A,MED,Club Azul,125,155
+4,Delantero A,DEL,Club Verde,180,210
+```
+
+Los cuatro registros anteriores solo ilustran el formato, no permiten construir un once.
+
+| Campo | Tipo y validación |
+| --- | --- |
+| id | entero positivo y único |
+| name | texto no vacío |
+| position | POR, DEF, MED o DEL |
+| club | texto no vacío |
+| price_units | entero estrictamente positivo; 10 unidades = 1 M€ |
+| points | entero >= 0 |
+
+El presupuesto interno usa esas mismas unidades: 100 M€ = 1000. No usar float para comprobar restricciones monetarias. La interfaz mostrará los importes en M€ con un decimal. No se modificarán los precios o puntos durante una comparación.
+
+### Generador reproducible
+
+Implementar `generate_players(n: int, seed: int) -> list[Player]`, con random.Random(seed), IDs únicos y cuatro posiciones. Para n >= 18, asegurar al menos 1 POR, 4 DEF, 5 MED y 3 DEL (suficiente para las tres formaciones; las otras plazas se distribuyen entre posiciones). Rellenar el resto aproximadamente con proporciones 15%, 30%, 30%, 25%. Para n menor, repartir de manera determinista sin garantizar las tres formaciones. Evitar depender del estado global de random.
+
+Propuesta inicial de datos sintéticos:
+
+- Precios entre 30 y 180 unidades (3–18 M€).
+- Puntos entre 20 y 200, con una correlación moderada con el precio y ruido reproducible; por ejemplo, points = max(0, min(200, 15 + price_units + randint(-40, 40))).
+- Nombres ficticios y clubes ficticios. El generador no representa una temporada real ni predice resultados deportivos.
+- Catálogo principal: 200 jugadores, semilla 42. Catálogo de demostración: 20 jugadores, semilla 42.
+
+Verificar que el catálogo de demostración contiene una formación factible para el presupuesto por defecto. Si no, documentar y ajustar la semilla o el presupuesto mostrado, no alterar silenciosamente los datos. Mantener un caso manual pequeño independiente de la generación aleatoria.
+
+## 6. Arquitectura y contratos compartidos
+
+### 6.1 Estructura prevista
+
+```text
+Fantasy/
+├── README.md
+├── .gitignore
+├── requirements.txt
+├── app.py
+├── models.py
+├── data_loader.py
+├── algorithms/
+│   ├── __init__.py
+│   ├── common.py
+│   ├── brute_force.py
+│   ├── greedy.py
+│   ├── backtracking.py
+│   └── branch_and_bound.py
+├── data/
+│   ├── __init__.py
+│   ├── players.csv
+│   ├── demo_small.csv
+│   └── generate_players.py
+├── tests/
+│   ├── test_models.py
+│   ├── test_algorithms.py
+│   └── test_data.py
+├── benchmarks/
+│   ├── __init__.py
+│   ├── run_benchmarks.py
+│   └── results.csv
+└── docs/
+    ├── memoria.pdf
+    └── presentacion.pptx
+```
+
+Estas rutas son la especificación, no un listado de archivos ya existentes. No crear un segundo directorio Fantasy dentro del repositorio local.
+
+### 6.2 Dependencias entre módulos
+
+```mermaid
+flowchart TD
+    M["models.py"] --> D["data_loader.py / generador"]
+    M --> C["algorithms/common.py"]
+    C --> G["Greedy"]
+    C --> F["Fuerza bruta"]
+    C --> T["Backtracking"]
+    C --> B["Branch and Bound"]
+    G --> B
+    D --> A["app.py"]
+    G --> A
+    F --> A
+    T --> A
+    B --> A
+    A -. "sin dependencia inversa" .-> M
+    G --> E["Tests y benchmarks"]
+    F --> E
+    T --> E
+    B --> E
+```
+
+Las flechas representan disponibilidad de datos o funciones para el módulo consumidor. Los algoritmos nunca importarán app.py. Los benchmarks y tests llamarán directamente al núcleo sin abrir la aplicación.
+
+### 6.3 Modelos en Python
+
+El responsable de arquitectura creará primero `models.py`. Este contrato es la referencia común; cualquier modificación se acuerda mediante una Pull Request antes de que los demás dependan de ella.
+
+```python
+from dataclasses import dataclass
+
+POSITIONS = ("POR", "DEF", "MED", "DEL")
+
+FORMATIONS = {
+    "4-3-3": {"POR": 1, "DEF": 4, "MED": 3, "DEL": 3},
+    "4-4-2": {"POR": 1, "DEF": 4, "MED": 4, "DEL": 2},
+    "3-5-2": {"POR": 1, "DEF": 3, "MED": 5, "DEL": 2},
+}
+
+@dataclass(frozen=True)
+class Player:
+    id: int
+    name: str
+    position: str
+    club: str
+    price_units: int
+    points: int
+
+@dataclass
+class Problem:
+    players: list[Player]
+    budget: int
+    quotas: dict[str, int]
+
+@dataclass
+class Result:
+    status: str
+    players: list[Player] | None
+    total_cost: int | None
+    total_points: int | None
+    elapsed_seconds: float
+    nodes_explored: int | None = None
+    nodes_pruned: int | None = None
+    pruned_feasibility: int | None = None
+    pruned_bound: int | None = None
+```
+
+Los algoritmos tratarán Problem y sus listas/diccionarios como solo lectura, aunque Python no impida mutarlos. La interfaz copiará las cuotas al crear cada instancia.
+
+### 6.4 Firma obligatoria de los cuatro algoritmos
+
+```python
+from models import Problem, Result
+
+def solve(problem: Problem, time_limit: float = 5.0) -> Result:
+    ...
+```
+
+| status | Significado |
+| --- | --- |
+| optimal | Existe equipo y se ha demostrado que maximiza los puntos |
+| feasible | Existe equipo válido, pero el método no garantiza que sea óptimo |
+| infeasible | Se ha demostrado que no existe ninguna plantilla válida |
+| timeout | Se interrumpió la búsqueda; puede existir o no un equipo válido encontrado |
+
+Si no existe equipo devuelto, players, total_cost y total_points serán None. Si hay equipo, el resultado contendrá los jugadores originales (ordenados por ID ascendente), coste y puntos calculados de esa misma lista. El resultado timeout con equipo no es equivalente a optimal. Un timeout sin equipo tampoco es prueba de inviabilidad.
+
+Contadores:
+
+- Fuerza bruta: nodes_explored es el número de combinaciones completas evaluadas; contadores de poda None.
+- Greedy: todos los contadores de nodos y podas son None.
+- Backtracking y B&B: nodes_explored cuenta cada entrada al procedimiento de búsqueda, incluida la raíz y los estados que se podan; si se detecta timeout antes de procesar un estado, no se cuenta. nodes_pruned cuenta los estados descartados por una condición de poda; nodes_pruned = pruned_feasibility + pruned_bound. Backtracking tendrá pruned_bound = 0. No sumar los pasos internos de Greedy a estos contadores, pero sí su tiempo al tiempo de B&B.
+- Si la factibilidad inicial demuestra inviabilidad antes de la búsqueda, los contadores aplicables valen 0.
+
+### 6.5 Funciones auxiliares acordadas
+
+| Módulo | Firma | Responsabilidad |
+| --- | --- | --- |
+| models.py | validate_problem(problem) -> None | Validar tipos, IDs, precios, puntos, posiciones, cuotas y presupuesto |
+| models.py | validate_solution(problem, players) -> bool | Comprobar pertenencia al catálogo, identidad, unicidad, cuotas y presupuesto |
+| algorithms/common.py | minimum_cost_team(problem) -> list[Player] or None | Construir el equipo mínimo por precio o devolver None si es imposible |
+| algorithms/common.py | build_result(problem, status, players, elapsed_seconds, ...) -> Result | Construir métricas y resultado coherente |
+| data_loader.py | load_players(path) -> list[Player] | Leer y validar el CSV; lanzar ValueError ante filas inválidas |
+| data/generate_players.py | generate_players(n, seed) -> list[Player] | Crear datos sintéticos reproducibles |
+
+validate_problem debe aceptar un catálogo vacío, un presupuesto cero o cuotas con jugadores insuficientes como problemas bien formados pero potencialmente inviables. Rechazará datos estructuralmente inválidos con ValueError: cuotas incompletas o con claves desconocidas, cuotas negativas o no enteras, presupuesto negativo o no entero, IDs duplicados, posiciones inválidas, precio no positivo y puntos negativos. Rechazar bool como entero de entrada. Exigir suma de cuotas positiva. El time_limit debe ser finito y no negativo; 0 solicita interrupción inmediata tras la validación. Estas reglas se aplican de forma idéntica a todos los métodos.
+
+minimum_cost_team ordena por (precio, ID) dentro de cada posición, selecciona las cuotas y comprueba el coste global. Devuelve jugadores originales o None. No confundir None con errores de entrada: estos últimos son ValueError.
+
+build_result calculará el coste y puntos a partir de la lista, y podrá verificar su validez. El responsable de arquitectura fijará los argumentos keyword de los contadores conforme a Result. El tiempo se mide con time.perf_counter(), usando una fecha límite monotónica.
+
+## 7. Interfaz de usuario
+
+Tecnología propuesta: **Streamlit**, con Matplotlib para dibujar el campo y gráficos si es necesario. Debe ejecutarse localmente desde Python, sin servidor externo ni cuentas.
+
+### Pantalla principal
+
+- Selector de catálogo (pequeño, principal o CSV válido).
+- Presupuesto en M€ con paso 0,1; formación táctica y algoritmo.
+- Botón Optimizar: ejecutar solo al pulsarlo, no con cada modificación de un control.
+- Campo con los jugadores distribuidos en filas de acuerdo con su posición. Mostrar nombre, precio y puntos; no confundir la posición con una predicción de alineación real.
+- Métricas: puntos totales, coste, saldo, tiempo en ms y estado.
+- Tabla de jugadores seleccionados con su club.
+
+### Comparador
+
+Un botón separado ejecutará los métodos sobre la misma instancia. Por defecto usar un catálogo pequeño. Mostrar una tabla con método, estado, coste, puntos, tiempo y nodos/podas cuando proceda. Los métodos exactos tendrán un límite configurable (5 segundos por método en la demo); no bloquear indefinidamente la aplicación. Avisar antes de ejecutar una fuerza bruta grande u omitirla con indicación explícita de que no se ejecutó. No presentar esa omisión como un timeout medido.
+
+Mostrar gráficas de puntuación y tiempo con los datos obtenidos. Una brecha respecto al óptimo solo se mostrará cuando un método exacto lo haya demostrado en esa misma instancia. Si no hay solución o hay timeout, ofrecer un mensaje comprensible y conservar la configuración. No almacenar una solución antigua como si fuera el resultado de una entrada distinta.
+
+## 8. Instalación y ejecución
+
+### Requisitos
+
+- Python 3.11 o 3.12 como base común.
+- Git y un editor (VS Code recomendado).
+- Cuenta de GitHub con invitación de colaborador aceptada para subir ramas.
+
+Repositorio público: https://github.com/miquelfuster/Fantasy
+
+Si todavía no tienes copia local:
+
+```bash
+git clone https://github.com/miquelfuster/Fantasy.git
+cd Fantasy
+```
+
+Si ya tienes una carpeta vacía llamada fantasy, abre una terminal dentro de ella y ejecuta en su lugar:
+
+```bash
+git clone https://github.com/miquelfuster/Fantasy.git .
+```
+
+El punto final es importante: clona en la carpeta actual, no crea otra dentro. Si ya hay un repositorio Git local, comprobar primero git status y git remote -v; no volver a clonar encima. No borrar archivos ni la carpeta .git para resolver un conflicto sin revisarlo.
+
+Crear el entorno virtual desde la raíz:
+
+```bash
+python -m venv .venv
+```
+
+Windows (PowerShell):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+macOS/Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Si PowerShell impide activar scripts, usar directamente .\.venv\Scripts\python.exe en los comandos Python sin cambiar las políticas del sistema.
+
+Una vez implementados requirements.txt y los módulos correspondientes:
+
+```bash
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+python -m pytest -q
+python -m benchmarks.run_benchmarks
+```
+
+requirements.txt incluirá Streamlit, Matplotlib (si se usa) y pytest, con versiones probadas por el grupo. El núcleo solo requiere biblioteca estándar. No subir .venv, __pycache__, .pytest_cache, archivos .env ni credenciales.
+
+**En el estado inicial, solo este README está publicado; los comandos de aplicación y pruebas aún no son ejecutables.** El clonado sí debe funcionar una vez publicado el primer commit.
+
+## 9. Pruebas de corrección
+
+Usar pytest. Las pruebas deben llamar a los algoritmos, no a Streamlit. Cada integrante debe añadir pruebas a su módulo y el responsable de evaluación hará pruebas cruzadas.
+
+### Caso A: Greedy no es óptimo
+
+Cuotas de prueba: POR=1, DEF=0, MED=0, DEL=1. Presupuesto = 8 unidades.
+
+| ID | Jugador | Posición | Precio | Puntos | Puntos/precio |
+| --- | --- | --- | ---: | ---: | ---: |
+| 1 | A | POR | 2 | 6 | 3 |
+| 2 | B | POR | 6 | 14 | 2,333... |
+| 3 | C | DEL | 2 | 2 | 1 |
+| 4 | D | DEL | 6 | 9 | 1,5 |
+
+Combinaciones válidas: A+C (coste 4, puntos 8), A+D (coste 8, puntos 15), B+C (coste 8, puntos 16). B+D cuesta 12 y es inválida.
+
+Resultado esperado:
+
+| Método | Selección | Coste | Puntos | Estado |
+| --- | --- | ---: | ---: | --- |
+| Greedy | A+D | 8 | 15 | feasible |
+| Fuerza bruta | B+C | 8 | 16 | optimal |
+| Backtracking | B+C | 8 | 16 | optimal |
+| Branch and Bound | B+C | 8 | 16 | optimal |
+
+Brecha de Greedy = 100 × (16−15)/16 = 6,25%. Este caso debe formar parte de los tests y de la demostración académica.
+
+### Caso B: un Greedy ingenuo no logra completar
+
+Cuotas POR=1, DEF=0, MED=0, DEL=1; presupuesto 8. Portero A: coste 7, puntos 70; portero B: coste 3, puntos 9; delantero C: coste 5, puntos 10.
+
+A es el primero por ratio, pero comprarlo dejaría solo una unidad, insuficiente para C. El Greedy con comprobación debe descartarlo y devolver B+C, coste 8, puntos 19.
+
+### Casos adicionales obligatorios
+
+| Caso | Resultado esperado |
+| --- | --- |
+| Catálogo sin candidatos suficientes de una posición | infeasible |
+| Presupuesto inferior al coste mínimo | infeasible |
+| Presupuesto exactamente igual al coste del equipo | Válido |
+| Todos los puntos iguales a cero | Exactos optimal con puntos 0 |
+| Dos equipos óptimos empatados | Cualquiera de los óptimos, sin exigir IDs concretos |
+| ID duplicado, precio inválido, posición desconocida | ValueError |
+| Cuotas negativas, incompletas o presupuesto negativo | ValueError |
+| Catálogo vacío con cuotas positivas | infeasible |
+| Límite temporal cero en problema válido | timeout sin equipo |
+| Resultado con jugadores duplicados o ajenos al catálogo | validate_solution devuelve False |
+| Dos llamadas consecutivas sobre la misma entrada | Entrada sin modificaciones y misma solución si ambas terminan |
+| CSV con cabecera errónea o dato no convertible | ValueError |
+| Generador con misma semilla y tamaño | Mismos datos |
+
+Añadir pruebas cruzadas en al menos 20 instancias pequeñas reproducibles: si la fuerza bruta termina y demuestra un óptimo, Backtracking y B&B deben obtener los mismos puntos. Greedy debe devolver un equipo válido o identificar inviabilidad, y nunca superar un óptimo demostrado. Comprobar también consistencia de totales y contadores. No exigir que todos los métodos devuelvan los mismos IDs cuando haya empate.
+
+## 10. Experimentos y análisis de eficiencia
+
+El trabajo académico debe comparar resultados reales, no solo mostrar una interfaz.
+
+### Protocolo
+
+1. Usar los mismos catálogos y presupuestos para todos los métodos en cada escenario.
+2. Tamaños propuestos: 20, 40, 80, 120, 200 candidatos. Semillas: 42, 43 y 44.
+3. Formación principal 4-3-3. Incluir presupuestos ajustado, medio y holgado. Para cada entrada, calcular C_min (coste mínimo factible) y probar C_min, C_min + 20% de C_min redondeado hacia arriba, y max(C_min, 1000) como escenario adicional; si coinciden, deduplicar. Etiquetar presupuestos reales en unidades.
+4. Tres repeticiones por instancia y método, en la misma máquina, misma versión de Python y sin incluir carga de CSV ni dibujo. Alternar el orden de ejecución si es posible.
+5. Límite de tiempo inicial de 5 s por ejecución. Permitir ajustar en benchmarks, documentando el valor. No lanzar fuerza bruta si C(n,k) supera un umbral de 1.000.000 combinaciones; registrar skipped y no inventar tiempo.
+6. Guardar observaciones individuales, calcular medianas y separar resultados completados de timeouts. Para cada conjunto de pruebas, informar de proporción de instancias resueltas y de óptimos demostrados.
+7. Si se compara Backtracking con B&B, mantener el mismo orden de candidatos y las mismas podas de factibilidad. Explicar que B&B también usa una incumbente Greedy y que su coste está incluido.
+8. Registrar sistema operativo, CPU, versión de Python, semilla, parámetros y commit usado.
+
+Si el conjunto completo es demasiado costoso, ejecutar primero tamaños pequeños y ampliar según disponibilidad. Documentar cualquier reducción del protocolo, sin inventar mediciones.
+
+### Métricas
+
+- Calidad: puntos totales y coste de la plantilla.
+- Tiempo de ejecución en milisegundos (perf_counter).
+- Nodos explorados y podas, distinguiendo factibilidad y cota. No comparar directamente nodos de fuerza bruta con nodos recursivos, pues cuentan objetos distintos.
+- Número y porcentaje de timeouts, resultados factibles y óptimos demostrados.
+- Brecha de calidad respecto al óptimo probado:
+  
+  gap (%) = 100 × (puntos óptimos − puntos obtenidos) / puntos óptimos.
+
+  Si el óptimo es 0 y los puntos son 0, la brecha es 0%. Si no se conoce el óptimo o no hay equipo, indicar N/D. La mejor solución observada no equivale automáticamente a un óptimo.
+- Si se dispone de tiempo, medir memoria auxiliar mediante tracemalloc en una ejecución aparte, sin mezclar esa instrumentación con la medición principal de tiempo.
+
+### Archivo de resultados
+
+`benchmarks/results.csv`, una fila por ejecución:
+
+```csv
+n,seed,repetition,budget,formation,algorithm,time_limit_s,status,total_cost,total_points,elapsed_ms,nodes_explored,nodes_pruned,pruned_feasibility,pruned_bound
+```
+
+Dejar vacíos los campos no aplicables. skipped es un estado exclusivo del archivo de experimentos, no del Result de un algoritmo.
+
+Gráficas previstas: tiempo frente a n (escala logarítmica si conviene), puntos o brecha por método y nodos de Backtracking frente a B&B. Indicar los timeouts de manera explícita; no representarlos como tiempos de solución completada. Conclusiones que debemos responder:
+
+- ¿Cuándo compensa usar Greedy?
+- ¿Cuánto reduce B&B la búsqueda frente a Backtracking?
+- ¿En qué entradas cuesta más calcular la cota que el ahorro que proporciona?
+- ¿Qué límites presenta el prototipo?
+
+## 11. Reparto de trabajo y orden de implementación
+
+Propuesta para tres integrantes. Los nombres y responsables concretos se acuerdan en el grupo. Cada responsable abre una rama y entrega código, pruebas y una explicación breve de su parte. Todos deben comprender los cuatro algoritmos para la defensa.
+
+| Bloque | Responsable propuesto | Entregables |
+| --- | --- | --- |
+| A. Arquitectura e interfaz | Miquel | models.py, common.py, requirements.txt, .gitignore, app.py, integración y visualización |
+| B. Algoritmos | Integrante 2 | brute_force.py, greedy.py, backtracking.py, branch_and_bound.py, explicación de complejidad y pruebas unitarias |
+| C. Datos y evaluación | Integrante 3 | data_loader.py, generador y CSV, pruebas cruzadas, benchmarks, resultados y gráficos |
+
+Si B tiene demasiado trabajo, dividirlo: A puede implementar fuerza bruta y C Greedy, mientras B se centra en Backtracking y B&B. La asignación final se registra como issues, no como una obligación unilateral.
+
+### Fase 0 — Base compartida
+
+- [x] Definir tema y objetivo.
+- [x] Definir reglas, contratos, plan de pruebas y arquitectura inicial.
+- [x] Publicar README en el repositorio.
+- [ ] Invitar al equipo, acordar responsables y crear issues.
+- [ ] Implementar y revisar models.py, common.py y validaciones.
+- [ ] Crear .gitignore y requirements.txt.
+
+### Fase 1 — Desarrollo en paralelo
+
+- [ ] A: prototipo de interfaz, usando resultados de prueba claramente etiquetados mientras el núcleo esté pendiente.
+- [ ] B: fuerza bruta y Greedy, después Backtracking y B&B.
+- [ ] C: cargar CSV, generar escenarios y crear tests independientes.
+- [ ] Revisar que todos usan las mismas firmas antes de integrar.
+
+### Fase 2 — Integración
+
+- [ ] Comparar los algoritmos en el caso manual A y B.
+- [ ] Ejecutar pruebas cruzadas en casos aleatorios pequeños.
+- [ ] Conectar la interfaz al núcleo real y retirar resultados de prueba.
+- [ ] Ejecutar benchmarks y guardar resultados reproducibles.
+- [ ] Probar desde una copia limpia del repositorio.
+
+### Fase 3 — Entrega
+
+- [ ] Elaborar memoria, gráficas y presentación con resultados reales.
+- [ ] Ensayar los cinco minutos y preparar preguntas.
+- [ ] Generar ZIP final y comprobar acceso público al repositorio.
+
+No esperar a que esté terminada la interfaz para comenzar los algoritmos. Los contratos anteriores permiten trabajar de forma independiente, y los tests son la herramienta de integración.
+
+## 12. Colaboración en GitHub
+
+Repositorio: https://github.com/miquelfuster/Fantasy
+
+El propietario debe invitar a los integrantes desde Settings → Collaborators → Add people. Aceptar la invitación antes de intentar subir cambios. Un repositorio público permite leer el código, pero no concede permisos de escritura automáticamente.
+
+### Ramas
+
+- main: versión integrada y estable.
+- feature/models: modelos y contratos.
+- feature/algorithms: implementación algorítmica (o una rama por algoritmo).
+- feature/data-tests: datos y pruebas.
+- feature/ui: interfaz.
+- feature/benchmarks: evaluación.
+
+Crear ramas a partir de main actualizada; no trabajar todos en la misma rama. Los archivos comunes solo se cambian coordinadamente.
+
+```bash
+git switch main
+git pull --ff-only origin main
+git switch -c feature/algorithms
+```
+
+Después de hacer cambios:
+
+```bash
+git status
+git add algorithms/ tests/
+git diff --cached
+git commit -m "Implement greedy with feasibility checks"
+git push -u origin feature/algorithms
+```
+
+Adaptar rama, rutas y mensaje a cada tarea. Si un directorio aún no existe, añadir únicamente los archivos realmente creados.
+
+En GitHub abrir una Pull Request de la rama hacia main. Incluir:
+
+- Qué resuelve el cambio y qué archivos afecta.
+- Cómo probarlo y qué pruebas se ejecutaron.
+- Limitaciones, decisiones o tareas pendientes.
+- Capturas solo si afectan a la interfaz.
+
+Otro integrante revisará los cambios y las pruebas antes de fusionar. Después actualizar main local con git pull --ff-only origin main. Para incorporar cambios de main a una rama existente, usar git merge origin/main tras git fetch, resolver conflictos cuidadosamente y volver a ejecutar tests. No usar push --force ni modificar directamente main salvo acuerdo expreso.
+
+**Issues sugeridas:** implementar modelos y validaciones; fuerza bruta; Greedy; Backtracking; B&B; generador y CSV; pruebas cruzadas; interfaz; benchmarks; memoria y presentación. Cada issue debe tener responsable y criterio de aceptación.
+
+### Convenciones
+
+- Nombres de funciones y variables en inglés, documentación y comentarios explicativos en español.
+- PEP 8, anotaciones de tipos y funciones pequeñas.
+- Un commit por cambio lógico; mensajes descriptivos.
+- No incorporar dependencias innecesarias.
+- No subir contraseñas, tokens, datos personales, apuntes privados del profesor o archivos ajenos sin permiso: el repositorio es público.
+- Antes de modificar un contrato común, avisar al grupo y actualizar código, tests y README en la misma PR.
+
+## 13. Entrega y presentación
+
+### Requisitos del enunciado
+
+| Entregable | Contenido |
+| --- | --- |
+| Repositorio GitHub funcional | Público, código, datos, README, pruebas e instrucciones |
+| Archivo ZIP | Todos los archivos necesarios del proyecto; excluir .git, entorno virtual, cachés y secretos |
+| Documento explicativo | 1–3 páginas: proyecto, algoritmos, justificación y eficiencia |
+| Presentación oral | Máximo 5 minutos + 5 minutos de preguntas |
+
+La memoria no es este README: se preparará una versión breve y académica con resultados reales. Propuesta de 3 páginas: problema y formulación; algoritmos y justificación; resultados, complejidad, conclusiones y limitaciones.
+
+### Guion propuesto de 5 minutos
+
+| Tiempo | Contenido |
+| --- | --- |
+| 0:00–0:40 | Problema Fantasy y restricciones |
+| 0:40–1:30 | Modelo matemático y estrategias comparadas |
+| 1:30–2:30 | Explicar B&B, incumbente y ejemplo de poda |
+| 2:30–3:35 | Demo: seleccionar formación, presupuesto y comparar resultados |
+| 3:35–4:35 | Gráficas de eficiencia y calidad |
+| 4:35–5:00 | Conclusión y límites |
+
+Preparar una captura o resultados de respaldo por si falla la demo. Usar una instancia pequeña cuyo resultado exacto se haya verificado. Preguntas previsibles: ¿por qué Greedy puede fallar?, ¿cómo sabemos que la cota es válida?, ¿qué diferencia Backtracking y B&B?, ¿qué significa timeout?, ¿cuál es la complejidad?, ¿qué ocurre si el presupuesto no basta?
+
+Referencias académicas de partida (consultar en el material de la asignatura, no publicar sus PDFs sin autorización): sesión 15, Backtracking; sesión 16, Branch and Bound; cuaderno EDA II de ejercicios autoresolubles, bloques de voraces, Backtracking y ramificación y poda; sesiones de análisis de algoritmos para Big-O y mediciones.
+
+## 14. Criterios de finalización
+
+El proyecto estará listo cuando:
+
+- [ ] Una persona externa pueda clonar el repositorio, instalar dependencias y lanzar la app siguiendo el README.
+- [ ] Los cuatro algoritmos sean implementaciones propias y compartan contrato.
+- [ ] Toda plantilla devuelta cumpla cuotas, unicidad y presupuesto.
+- [ ] Los métodos exactos coincidan en los casos pequeños y Greedy muestre al menos un contraejemplo.
+- [ ] Los límites temporales se respeten de forma cooperativa y los estados sean honestos.
+- [ ] Las pruebas automatizadas pasen desde una copia limpia.
+- [ ] La interfaz muestre correctamente el equipo y las métricas.
+- [ ] Los experimentos sean reproducibles y estén registrados sin cifras inventadas.
+- [ ] La memoria de 1–3 páginas y el ZIP estén listos y el grupo pueda defender el trabajo en 5 minutos.
+- [ ] Todos los integrantes hayan revisado y comprendido el código, las decisiones y las conclusiones.
+
+**Primer paso del equipo:** aceptar las invitaciones, leer esta especificación, acordar el reparto y fusionar la base de modelos antes de integrar los módulos restantes.
+

@@ -9,6 +9,8 @@ on:
       - "fantasy/**"
       - "tests/test_fantasy_v2.py"
       - "tests/browser_v2.py"
+      - "tests/browser_fixture_app.py"
+      - "tests/test_transfers.py"
       - "ui/**"
       - "algorithms/**"
       - "tests/browser_smoke.py"

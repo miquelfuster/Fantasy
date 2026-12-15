@@ -5,7 +5,7 @@ import random
 
 import pytest
 from streamlit.testing.v1 import AppTest
-from fantasy.catalog import parse_catalog, Footballer, import_json
+from fantasy.catalog import Catalogue, parse_catalog, Footballer, import_json
 from fantasy.optimizer import FORMATIONS, optimize, score
 from algorithms import pareto, brute_force
 from models import POSITIONS, Player, Problem, validate_solution
@@ -101,16 +101,23 @@ def test_all_locked_and_timeout():
     assert winner.upper>=winner.score
 
 
-def test_new_app_demo():
-    app=AppTest.from_file(str(ROOT/"app.py"),default_timeout=30).run()
+def app_fixture():
+    app=AppTest.from_file(str(ROOT/"app.py"),default_timeout=30)
+    app.session_state["real_catalogue"]=Catalogue(fixture(),"Datos de prueba (no reales)","No aplicable")
+    app.run()
     assert not app.exception
-    next(r for r in app.radio if r.label=="Catálogo").set_value("Demostración sintética").run()
-    assert not app.exception
+    assert not app.radio
+    assert not any("Demostración sintética" in str(x.value) for x in app.markdown)
+    return app
+
+
+def test_new_app_live_only():
+    app=app_fixture()
     next(b for b in app.button if b.label=="Calcular mejor once").click().run(timeout=35)
     assert not app.exception
     winner,certified,rows,_=app.session_state["v2_result"][1]
     assert len(winner.players)==11 and winner.cost<=100_000_000 and len(rows)==7
-    next(r for r in app.radio if r.label=="Navegación").set_value("Jugadores").run()
+    next(b for b in app.button if b.label=="Jugadores").click().run()
     assert not app.exception
 
 
@@ -125,10 +132,21 @@ def test_calendar_matches_teams_and_absence():
 
 
 def test_five_method_comparator():
-    app=AppTest.from_file(str(ROOT/"app.py"),default_timeout=30).run()
-    next(r for r in app.radio if r.label=="Navegación").set_value("Análisis algorítmico").run()
-    next(r for r in app.radio if r.label=="Catálogo").set_value("Demostración sintética").run()
+    app=app_fixture()
+    next(b for b in app.button if b.label=="Análisis algorítmico").click().run()
     next(b for b in app.button if b.label=="Comparar cinco algoritmos").click().run(timeout=35)
     assert not app.exception
     values=app.session_state["five_methods"][1]
     assert len(values)==5 and values["Branch and Bound"][0].score is not None
+
+
+def test_unlimited_ui():
+    app=app_fixture()
+    next(c for c in app.checkbox if c.label=="Sin límite salarial").check().run()
+    assert not app.exception
+    next(b for b in app.button if b.label=="Calcular mejor once").click().run()
+    assert not app.exception
+    winner,certified,rows,_=app.session_state["v2_result"][1]
+    expected=optimize(fixture(),None,FORMATIONS,"Estimación")[0]
+    assert certified and winner.score==expected.score
+    assert not any(n.label=="Presupuesto (M€)" for n in app.number_input)

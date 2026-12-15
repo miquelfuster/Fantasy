@@ -21,6 +21,7 @@ jobs:
           from fantasy.catalog import fetch_catalog
           from fantasy.optimizer import optimize, FORMATIONS
           from fantasy.transfers import optimize_transfers, build_transfer_plan
+          from fantasy.forecast import validate_recent
           try:
               c = fetch_catalog(cache=None)
           except (ValueError, OSError) as exc:
@@ -44,6 +45,14 @@ jobs:
                   plan = build_transfer_plan(initial.players, winner.players, 30_000_000)
                   print("LIVE_TRANSFERS", "certified=", certified, "seconds=", round(seconds,3),
                         "sales=", len(plan.sold), "purchases=", len(plan.bought), "cash_after=", plan.cash_after)
+              if initial:
+                  winner, certified, rows, seconds = optimize_transfers(c.players, initial.players, 30_000_000, FORMATIONS, limit=3,max_sales=1)
+                  assert winner is not None
+                  plan = build_transfer_plan(initial.players, winner.players, 30_000_000,max_sales=1)
+                  assert len(plan.sold)<=1 and plan.cash_after>=0
+                  print("LIVE_CAPPED_TRANSFERS", "certified=", certified, "seconds=", round(seconds,3),
+                        "sales=",len(plan.sold),"cash_after=",plan.cash_after)
+              print("LIVE_FORECAST_VALIDATION",validate_recent(c.players))
               unlimited, certified, rows, seconds = optimize(c.players, None, FORMATIONS, "Estimación")
               assert unlimited and certified
               print("LIVE_UNLIMITED", "certified=", certified, "seconds=", round(seconds,3))

@@ -49,7 +49,7 @@ def run(output, sizes, seeds, repetitions, formation, limit):
             for name in order[offset:] + order[:offset]:
                 row = dict(n=n, seed=seed, repetition=rep, budget=problem.budget,
                            formation=formation, algorithm=name, time_limit_s=limit)
-                if name == "brute_force" and comb(n, sum(problem.quotas.values())) > 1_000_000:
+                if name == "brute_force" and brute_force.combination_count(problem) > 1_000_000:
                     row["status"] = "skipped"
                 else:
                     result = METHODS[name](problem, limit)

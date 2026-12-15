@@ -23,6 +23,7 @@ class Lineup:
     upper: int | None
     seconds: float
     nodes: int | None = None
+    pruned: int | None = None
 
 
 def score(player, objective):
@@ -32,6 +33,13 @@ def score(player, objective):
         return player.average
     if objective=="Estimación":
         return player.projection()
+    if objective=="Forma reciente":
+        from fantasy.forecast import weighted
+        from decimal import Decimal, ROUND_HALF_UP
+        if not player.recent:
+            return player.average
+        recent=[v for _,v in sorted(player.recent)]
+        return int(Decimal(str(weighted(recent)*100)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
     raise ValueError("Objetivo desconocido.")
 
 
@@ -117,7 +125,7 @@ def optimize(players, budget, formations, objective="Estimación", locked=(), ex
         k=sum(problem.quotas.values())
         remain=max(0.0,limit-(perf_counter()-start))
         allot=remain/(len(work)-i)
-        if method=="Fuerza bruta" and comb(len(candidates),k)>1_000_000:
+        if method=="Fuerza bruta" and brute_force.combination_count(problem)>1_000_000:
             result.append(Lineup(formation,"skipped",(),None,None,None,0))
             continue
         # Fallback factible incluso si se agotó el tiempo antes de esta formación.
@@ -148,7 +156,8 @@ def optimize(players, budget, formations, objective="Estimación", locked=(), ex
             status="optimal"
         result.append(Lineup(formation,status,full,actual,cost,upper,
                              solver_result.elapsed_seconds if solver_result else 0,
-                             solver_result.nodes_explored if solver_result else None))
+                             solver_result.nodes_explored if solver_result else None,
+                             solver_result.nodes_pruned if solver_result else None))
     result.sort(key=lambda r:formations.index(r.formation))
     valid=[r for r in result if r.score is not None]
     winner=max(valid,key=lambda r:(r.score,-r.cost)) if valid else None

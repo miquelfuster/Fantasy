@@ -11,6 +11,7 @@ on:
       - "tests/browser_v2.py"
       - "tests/browser_fixture_app.py"
       - "tests/test_transfers.py"
+      - "tests/test_v3.py"
       - "ui/**"
       - "algorithms/**"
       - "tests/browser_smoke.py"

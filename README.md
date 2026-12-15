@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: v2.1 · Optimizador Fantasy y planificación de fichajes.** La web principal utiliza exclusivamente el catálogo real de LaLiga Fantasy obtenido de la fuente o su última instantánea local. Los datos sintéticos permanecen en pruebas y experimentos internos, no en la navegación.
+> **Estado: v3.0 · Gestión avanzada de plantillas y optimización exacta.** La web utiliza exclusivamente el catálogo real de LaLiga Fantasy; los datos sintéticos solo se utilizan en pruebas y experimentos internos.
 
 ## Inicio rápido — versión 2
 
@@ -32,6 +32,17 @@ El catálogo se carga desde la última instantánea local o se solicita automát
 Por posición se construyen fronteras de estados (coste, puntuación, selección) para cada cuota. Se elimina un estado si otro de la misma cuota cuesta menos o igual y puntúa más o igual. La unión de las fronteras de las cuatro posiciones mantiene los estados no dominados, y el mayor valor factible es óptimo si termina. El peor caso sigue siendo combinatorio; se aplica un límite temporal cooperativo y un máximo de 100.000 estados por frontera. Los límites de recursos devuelven un resultado factible no certificado cuando no se ha probado el óptimo. No se redondean los precios para acelerar el cálculo. Los experimentos históricos de este README corresponden al laboratorio v0.2–v0.4 y no a la nueva interfaz real.
 
 El antiguo programa se conserva como `academic_app.py` para pruebas internas y reproducción de experimentos históricos, pero no se enlaza desde la web principal. **Análisis algorítmico** usa muestras del catálogo real. El resto de este README documenta la arquitectura y los experimentos originales del laboratorio.
+
+## Novedades v3.0
+
+- **Mi equipo:** límite de ventas, suplentes protegidos fuera del once, precios personalizados positivos de compra y venta, importación/exportación JSON de la plantilla y guardado automático local opcional. En instalaciones compartidas no activar el guardado local: el archivo está en el servidor, no en el navegador. Se puede recuperar la copia local desde el menú.
+- El precio de oportunidad de conservar un titular es el ingreso que se renuncia a obtener al venderlo. El presupuesto equivalente es el saldo más los ingresos de venta potenciales de los jugadores no protegidos como suplentes. El saldo final se comprueba con los precios personalizados, nunca con el valor de mercado si se ha introducido una oferta distinta.
+- El máximo de ventas impone una cuota mínima de jugadores iniciales que deben permanecer como titulares. Si el resultado de la búsqueda ordinaria no satisface esta cuota, se aplica una programación dinámica de fronteras de Pareto que distingue posición, cuota y número de jugadores conservados. Las fronteras se podan únicamente dentro de clases equivalentes. En caso de interrupción, se devuelve una solución factible con una cota superior si está disponible.
+- El usuario puede comparar los campos antes y después, distinguir fichajes, consultar el saldo y calcular una alternativa excluyendo un fichaje que no pueda realizar.
+- **Fuerza bruta:** ahora enumera el producto de las combinaciones de cada posición. No explora equipos con cuotas inválidas; el límite de un millón de candidatos se aplica a ese producto. Sigue siendo exhaustiva y combinatoria. Los resultados experimentales históricos no corresponden a esta nueva implementación.
+- **Análisis:** comparación de cinco métodos y escalabilidad sobre muestras reproducibles del catálogo real, con estados, tiempos, nodos y podas (si el método las contabiliza).
+- **Estimaciones:** mantiene el modelo 60/40 y añade una forma reciente ponderada. La validación temporal compara tres predictores de historial reciente utilizando exclusivamente jornadas anteriores; no valida el modelo de temporada completo ni permite inferir probabilidad de titularidad. No inventa datos ausentes.
+- No se realizan compras ni ventas reales. Los precios introducidos son escenarios; no se garantiza que una operación pueda ejecutarse a esos importes.
 
 ## Índice
 

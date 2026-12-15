@@ -16,7 +16,7 @@ METHODS = {"greedy": greedy.solve, "brute_force": brute_force.solve,
            "backtracking": backtracking.solve, "branch_and_bound": branch_and_bound.solve}
 FIELDS = ("n", "seed", "repetition", "budget", "formation", "algorithm",
           "time_limit_s", "status", "total_cost", "total_points", "elapsed_ms",
-          "nodes_explored", "nodes_pruned", "pruned_feasibility", "pruned_bound")
+          "nodes_explored", "nodes_pruned", "pruned_feasibility", "pruned_bound", "upper_bound")
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -57,7 +57,8 @@ def run(output, sizes, seeds, repetitions, formation, limit):
                                total_points=result.total_points,
                                elapsed_ms=round(result.elapsed_seconds * 1000, 6),
                                nodes_explored=result.nodes_explored, nodes_pruned=result.nodes_pruned,
-                               pruned_feasibility=result.pruned_feasibility, pruned_bound=result.pruned_bound)
+                               pruned_feasibility=result.pruned_feasibility, pruned_bound=result.pruned_bound,
+                               upper_bound=result.upper_bound)
                 writer.writerow(row)
                 file.flush()
                 total += 1

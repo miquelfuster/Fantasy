@@ -85,14 +85,15 @@ def test_runtime_includes_result_construction(monkeypatch):
 def test_certificate_when_relaxation_proves_optimum_before_timeout(monkeypatch):
     import algorithms._search as search
     from algorithms._bounds import Interrupted
+    from models import Result
 
-    players = [Player(1,"A","POR","C",1,5), Player(2,"B","POR","C",2,6)]
-    problem = Problem(players, 1, {"POR":1,"DEF":0,"MED":0,"DEL":0})
-    def bound(problem, run, offer):
-        return (0,), 0, 5
-    def interrupted(*args, **kwargs):
+    players = [Player(1,"A","POR","C",1,1), Player(2,"B","POR","C",2,5)]
+    problem = Problem(players, 2, {"POR":1,"DEF":0,"MED":0,"DEL":0})
+    monkeypatch.setattr(search, "greedy", lambda *args: Result("feasible", [players[0]], 1, 1, 0))
+    monkeypatch.setattr(search, "dual_candidates", lambda *args: ((0,), 0, 5))
+    def interrupted(problem, team, run, offer):
+        offer([players[1]], 5)
         raise Interrupted
-    monkeypatch.setattr(search, "dual_candidates", bound)
-    monkeypatch.setattr(search, "suffix_tables", interrupted)
+    monkeypatch.setattr(search, "improve_incumbent", interrupted)
     result = branch_and_bound.solve(problem)
     assert result.status == "optimal" and result.upper_bound == 5

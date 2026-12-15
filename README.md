@@ -4,7 +4,32 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: programa funcional (v0.4).** Cuatro algoritmos, cotas certificadas, comparación de formaciones y catálogos personalizados. Los CSV incluidos son sintéticos. Los experimentos de v0.2 se conservan como histórico. La comparación reproducible entre ambas versiones está en [benchmarks](benchmarks/optimized.csv).
+> **Estado: v2 · Optimizador Fantasy y laboratorio académico.** La nueva pantalla usa datos de LaLiga Fantasy cargados localmente o importados. Los catálogos sintéticos se conservan únicamente como demostración y para los experimentos.
+
+## Inicio rápido — versión 2
+
+```bash
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+En el menú lateral, abre **Optimizador → LaLiga Fantasy → Actualizar mercado de LaLiga**. La consulta de solo lectura usa el endpoint público de competición 1 descrito por proyectos no oficiales (https://github.com/odoral/laliga-fantasy-mcp y https://github.com/sergioalmela/la-liga-fantasy-analyzer). No requiere credenciales, no modifica cuentas, no ejecuta fichajes ni pujas. El acceso depende de la disponibilidad y condiciones del proveedor; no es una API con soporte garantizado. Si el proveedor no responde, se conserva la última instantánea local o puede importarse un JSON autorizado con la misma estructura. No se incluyen los datos masivos del proveedor en el repositorio público.
+
+- Catálogo: todos los registros válidos de futbolistas de competición 1; entrenadores y filas sin identidad, precio o club válidos se omiten, con contador visible. La fuente puede no cubrir todas las plantillas o tener retraso. La fecha es de consulta, no necesariamente la fecha de cada valoración. La aplicación no garantiza cobertura hasta comprobar la respuesta real.
+- Precio: euros enteros exactos; se muestran también en millones. No confundir con Transfermarkt.
+- Puntuación: histórico acumulado, media de temporada o estimación propia (60 % media, 40 % últimas cinco jornadas disponibles; si no existen datos recientes, media). No se inventan los datos faltantes. Se muestran las bajas según el estado del proveedor, sin inferir probabilidades de titularidad.
+- Siete formaciones estándar: [reglamento de LaLiga Fantasy](https://laligafantasy.zendesk.com/hc/es/articles/115002390733--Puedo-jugar-con-cualquier-esquema-estrat%C3%A9gico). Formación automática compara las siete con un límite compartido.
+- Jugadores obligatorios/excluidos, equipos considerados, estado OK opcional, mercado ordenado por rentabilidad y plantilla propia sin coste de fichaje. No es el juego oficial.
+- Motor predeterminado: Branch and Bound con cotas enteras. Programación dinámica con fronteras de Pareto es una segunda alternativa exacta. Greedy es aproximado. Fuerza bruta y Backtracking se reservan al laboratorio, donde se pueden controlar tamaño y tiempo. Nunca se muestra una búsqueda interrumpida como óptima sin un certificado.
+- LaLiga Fantasy puede tener puntuaciones negativas. Se traslada cada puntuación por una constante para usar los algoritmos previos; la suma se corrige al presentar resultados. Todas las formaciones tienen once plazas. Los puntos se almacenan en centésimas.
+- Referencias de diseño funcional: https://www.calculadorafantasy.com/ y https://www.futbolfantasy.com/analytics. No se han copiado sus interfaces, fotografías, código ni bases de datos.
+- La carpeta local `.fantasy-cache/` está excluida de Git. No subir datos de terceros sin autorización. El archivo JSON puede tener una lista de jugadores o un objeto con players/elements/data. Cada jugador debe contener id, nickname/name, positionId (1 a 4), marketValue, team (nombre o ID con tabla de equipos), y points/averagePoints si están disponibles. lastStats es opcional; se lee weekNumber y totalPoints/points/weekPoints.
+
+### Motor Pareto
+
+Por posición se construyen fronteras de estados (coste, puntuación, selección) para cada cuota. Se elimina un estado si otro de la misma cuota cuesta menos o igual y puntúa más o igual. La unión de las fronteras de las cuatro posiciones mantiene los estados no dominados, y el mayor valor factible es óptimo si termina. El peor caso sigue siendo combinatorio; se aplica un límite temporal cooperativo y un máximo de 100.000 estados por frontera. Los límites de recursos devuelven un resultado factible no certificado cuando no se ha probado el óptimo. No se redondean los precios para acelerar el cálculo. Los experimentos históricos de este README corresponden al laboratorio v0.2–v0.4 y no a la nueva interfaz real.
+
+El antiguo programa se conserva como `academic_app.py`, también accesible desde **Análisis algorítmico**. El resto de este README documenta la arquitectura y los experimentos originales del laboratorio.
 
 ## Índice
 
@@ -224,7 +249,7 @@ flowchart TD
 
 La poda por cota solo se aplica cuando existe una incumbente factible. Si la cota es igual a su puntuación, también podemos podar porque no buscamos todos los empates. Si termina la búsqueda, la incumbente es óptima. Si hay timeout, es únicamente la mejor solución conocida, no un óptimo demostrado.
 
-**Cota que incorpora el presupuesto (relajación lagrangiana):** para cada multiplicador no negativo m/S, con S = 1024, cualquier extensión factible con saldo B_r cumple
+**Cota que incorpora el presupuesto (relajación lagrangiana):** para cada multiplicador no negativo m/S, con S = 10^9, cualquier extensión factible con saldo B_r cumple
 
 $$
 P_{final} \le P_{actual}+\left\lfloor\frac{m B_r+\sum_r \operatorname{TopSum}_{q_r}(S p_i-m c_i)}{S}\right\rfloor.

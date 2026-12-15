@@ -39,6 +39,7 @@ class Result:
     nodes_pruned: int | None = None
     pruned_feasibility: int | None = None
     pruned_bound: int | None = None
+    upper_bound: int | None = None  # Cota certificada de la puntuación máxima.
 
 
 def _is_integer(value: object) -> bool:

@@ -1,0 +1,12 @@
+commit=ddd59911f4211555b4003dcfbd2e62ee3c79cc48
+python=3.12.16 (main, Oct 26 2026, 02:48:44) [GCC 15.2.0]
+platform=Linux-7.0.0-1020-azure-x86_64-with-glibc2.43
+cpu=x86_64
+sizes=[20, 80, 200, 500]
+seeds=[42, 44]
+repetitions=1
+formation=4-3-3
+time_limit_s=0.5
+rows=96
+baseline_commit=d152cf947d7202fc13a63395c05a40bf6cdde7f9
+workflow_run=https://github.com/miquelfuster/Fantasy/actions/runs/49643873326

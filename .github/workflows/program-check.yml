@@ -1,0 +1,76 @@
+name: Browser and scalability checks
+on:
+  push:
+    branches: ["feature/program-polish"]
+    paths:
+      - ".github/workflows/program-check.yml"
+      - "app.py"
+      - "ui/**"
+      - "algorithms/**"
+      - "tests/browser_smoke.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt playwright==1.56.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-check
+          path: browser-check/
+  scalability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compare old and new implementations on the same runner
+        run: |
+          git worktree add --detach /tmp/fantasy-baseline d152cf947d7202fc13a63395c05a40bf6cdde7f9
+          (cd /tmp/fantasy-baseline && python -m benchmarks.run_benchmarks --sizes 20 80 200 500 --seeds 42 44 --repetitions 1 --time-limit 0.5 --output /tmp/baseline.csv)
+          python -m benchmarks.run_benchmarks --sizes 20 80 200 500 --seeds 42 44 --repetitions 1 --time-limit 0.5 --output benchmarks/optimized.csv
+          echo BEGIN_BASELINE_CSV
+          cat /tmp/baseline.csv
+          echo END_BASELINE_CSV
+          echo BEGIN_OPTIMIZED_CSV
+          cat benchmarks/optimized.csv
+          echo END_OPTIMIZED_CSV
+          echo BEGIN_OPTIMIZED_METADATA
+          cat benchmarks/optimized.metadata.txt
+          echo END_OPTIMIZED_METADATA
+          python -m benchmarks.summarize benchmarks/optimized.csv
+      - name: Actual 500-player catalogue, all formations
+        run: |
+          python - <<'PY'
+          from algorithms.branch_and_bound import solve
+          from data_loader import load_players
+          from models import FORMATIONS, Problem, validate_solution
+          players = load_players("data/players.csv")
+          for formation, quotas in FORMATIONS.items():
+              result = solve(Problem(players, 1000, quotas.copy()), 5.0)
+              assert result.players is not None
+              assert validate_solution(Problem(players, 1000, quotas.copy()), result.players)
+              print(f"CATALOG500 {formation} {result.status} points={result.total_points} upper={result.upper_bound} cost={result.total_cost} elapsed_ms={1000*result.elapsed_seconds:.3f} nodes={result.nodes_explored}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scalability-results
+          path: |
+            /tmp/baseline.csv
+            /tmp/baseline.metadata.txt
+            benchmarks/optimized.csv
+            benchmarks/optimized.metadata.txt

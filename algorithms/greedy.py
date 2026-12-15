@@ -15,14 +15,14 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
     cheap = {pos: [] for pos in POSITIONS}
     for p in sorted(ordered, key=lambda p: (p.price_units, p.id)):
         if run.expired():
-            return run.result("timeout")
+            return run.result("timeout", run.feasible_team)
         cheap[p.position].append(p)
     pending = problem.quotas.copy()
     balance = problem.budget
     team = []
     for i, p in enumerate(ordered):
         if run.expired():
-            return run.result("timeout")
+            return run.result("timeout", run.feasible_team)
         if pending[p.position] == 0 or p.price_units > balance:
             continue
         pending[p.position] -= 1
@@ -33,7 +33,7 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
             need = pending[pos]
             for candidate in cheap[pos]:
                 if run.expired():
-                    return run.result("timeout")
+                    return run.result("timeout", run.feasible_team)
                 if need == 0:
                     break
                 if rank[candidate.id] > i:

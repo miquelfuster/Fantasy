@@ -11,8 +11,8 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
     if status:
         return run.result(status, nodes_explored=0)
     k = sum(problem.quotas.values())
-    best = None
-    best_points = -1
+    best = tuple(run.feasible_team)
+    best_points = sum(p.points for p in best)
     explored = 0
     for team in combinations(sorted(problem.players, key=lambda p: p.id), k):
         if run.expired():

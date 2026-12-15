@@ -62,6 +62,7 @@ def build_result(
     nodes_pruned: int | None = None,
     pruned_feasibility: int | None = None,
     pruned_bound: int | None = None,
+    upper_bound: int | None = None,
 ) -> Result:
     """Construye el resultado con una selección y sus métricas de búsqueda."""
     if not isinstance(status, str) or status not in (
@@ -107,6 +108,14 @@ def build_result(
             if nodes_pruned != pruned_feasibility + pruned_bound:
                 raise ValueError("El total de podas difiere de su desglose.")
 
+    if upper_bound is not None:
+        if isinstance(upper_bound, bool) or not isinstance(upper_bound, int) or upper_bound < 0:
+            raise ValueError("La cota superior debe ser un entero no negativo.")
+        if status == "infeasible" or (total_points is not None and upper_bound < total_points):
+            raise ValueError("Cota superior incompatible con el resultado.")
+        if status == "optimal" and upper_bound != total_points:
+            raise ValueError("La cota de un óptimo debe coincidir con su puntuación.")
+
     return Result(
         status=status,
         players=team,
@@ -114,4 +123,5 @@ def build_result(
         total_points=total_points,
         elapsed_seconds=elapsed_seconds,
         **counters,
+        upper_bound=upper_bound,
     )

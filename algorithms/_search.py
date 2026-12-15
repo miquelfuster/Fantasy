@@ -1,5 +1,5 @@
-"""Motor DFS compartido: mismas ramas y podas de factibilidad para ambos métodos."""
-
+"""DFS exacto: poda de factibilidad y, para B&B, cotas certificadas."""
+from algorithms._bounds import SCALE, Interrupted, dual_candidates, improve_incumbent, suffix_tables
 from algorithms._runtime import Runtime
 from algorithms.greedy import solve as greedy
 from models import POSITIONS, Problem, Result
@@ -8,76 +8,122 @@ from models import POSITIONS, Problem, Result
 def search(problem: Problem, time_limit: float, use_bound: bool) -> Result:
     run = Runtime(problem, time_limit)
     explored = infeasible = bounded = 0
-    best = None
-    best_points = -1
+    best, best_points, root_upper = None, -1, None
+    stack = []
 
-    def finish(status):
+    def offer(team, points):
+        nonlocal best, best_points
+        if points > best_points:
+            best, best_points = tuple(team), points
+
+    def finish(status, upper=None):
+        if use_bound:
+            if status == "optimal":
+                upper = best_points
+            elif upper is not None and best is not None:
+                upper = max(best_points, upper)
+        else:
+            upper = None
         return run.result(status, best, nodes_explored=explored,
                           nodes_pruned=infeasible + bounded,
-                          pruned_feasibility=infeasible, pruned_bound=bounded)
+                          pruned_feasibility=infeasible, pruned_bound=bounded,
+                          upper_bound=upper)
 
     status = run.precheck()
     if status:
         return finish(status)
-    if use_bound:
-        incumbent = greedy(problem, run.remaining())
-        if incumbent.players is not None:
-            best = tuple(incumbent.players)
-            best_points = incumbent.total_points
-        if run.expired():
-            return finish("timeout")
+    offer(run.feasible_team, sum(p.points for p in run.feasible_team))
+    quotas = tuple(problem.quotas[p] for p in POSITIONS)
 
-    ordered = sorted(problem.players, key=lambda p: (-p.points, p.id))
-    index = {pos: j for j, pos in enumerate(POSITIONS)}
-    positions = [index[p.position] for p in ordered]
+    try:
+        if use_bound:
+            # Cota rápida de respaldo, incluso si se interrumpe el preprocesamiento.
+            highest = dict.fromkeys(POSITIONS, 0)
+            for p in problem.players:
+                highest[p.position] = max(highest[p.position], p.points)
+            root_upper = sum(problem.quotas[pos] * highest[pos] for pos in POSITIONS)
+            # Una solución inicial rápida y otra candidata basada en el presupuesto.
+            incumbent = greedy(problem, run.remaining())
+            if incumbent.players is not None:
+                offer(incumbent.players, incumbent.total_points)
+            multipliers, chosen, root_upper = dual_candidates(problem, run, offer)
+            if root_upper > best_points:
+                improve_incumbent(problem, best, run, offer)
+            # Si la relajación ya certifica la incumbente, no es necesario abrir ramas.
+            if root_upper <= best_points:
+                explored = bounded = 1
+                return finish("optimal")
+            ordered = sorted(problem.players, key=lambda p: (
+                chosen * p.price_units - SCALE * p.points, p.price_units, p.id
+            ))
+        else:
+            multipliers = ()
+            ordered = sorted(problem.players, key=lambda p: (-p.points, p.id))
+        positions, minimum, maximum = suffix_tables(ordered, quotas, multipliers, run)
+    except Interrupted:
+        return finish("timeout", root_upper)
+
+    def upper_at(i, cost, points, pending, inherited):
+        if not use_bound:
+            return None
+        balance = problem.budget - cost
+        upper = inherited
+        for m, table in zip(multipliers, maximum):
+            groups = table[i]
+            value = points + (m * balance + sum(groups[j][q] for j, q in enumerate(pending))) // SCALE
+            upper = min(upper, value)
+        return upper
+
+    def min_cost(i, pending):
+        groups = minimum[i]
+        costs = [groups[j][q] for j, q in enumerate(pending)]
+        return None if any(v is None for v in costs) else sum(costs)
+
     n = len(ordered)
-    # Conteos por sufijo, para verificar plazas disponibles en O(1).
-    counts = [(0, 0, 0, 0)] * (n + 1)
-    for i in range(n - 1, -1, -1):
-        if run.expired():
-            return finish("timeout")
-        row = list(counts[i + 1])
-        row[positions[i]] += 1
-        counts[i] = tuple(row)
-
-    # Pila explícita para evitar el límite de recursión con catálogos grandes.
-    # Se añade exclusión primero para explorar inclusión antes (LIFO).
-    stack = [(0, 0, 0, tuple(problem.quotas[p] for p in POSITIONS), ())]
+    # En el DFS los estados abiertos conservan una cota heredada válida.
+    # En timeout, su máximo junto a la incumbente certifica el intervalo restante.
+    stack.append((0, 0, 0, quotas, (), root_upper))
+    # Dominancia entre estados con mismo sufijo, cuotas y coste:
+    # solo la puntuación acumulada más alta puede mejorar el óptimo.
+    # El límite evita crecimiento ilimitado de la memoria.
+    seen = {}
     while stack:
         if run.expired():
-            return finish("timeout")
-        i, cost, points, pending, team = stack.pop()
+            upper = max((state[-1] for state in stack), default=root_upper) if use_bound else None
+            return finish("timeout", upper)
+        i, cost, points, pending, team, inherited = stack.pop()
         explored += 1
-        if cost > problem.budget or any(q < 0 or q > a for q, a in zip(pending, counts[i])):
+        needed = min_cost(i, pending)
+        if needed is None or cost + needed > problem.budget:
             infeasible += 1
             continue
         if not any(pending):
-            if points > best_points:
-                best, best_points = team, points
+            offer(team, points)
             continue
-        if use_bound and best is not None:
-            # Relajación del presupuesto: los mejores puntos por posición.
-            need = list(pending)
-            upper = points
-            for j in range(i, n):
-                if run.expired():
-                    return finish("timeout")
-                pos = positions[j]
-                if need[pos]:
-                    upper += ordered[j].points
-                    need[pos] -= 1
-                    if not any(need):
-                        break
+        upper = inherited
+        if use_bound:
+            if inherited <= best_points:
+                bounded += 1
+                continue
+            upper = upper_at(i, cost, points, pending, inherited)
             if upper <= best_points:
                 bounded += 1
                 continue
+            key = (i, pending, cost)
+            previous = seen.get(key)
+            if previous is not None and previous >= points:
+                bounded += 1
+                continue
+            if len(seen) < 100_000 or previous is not None:
+                seen[key] = points
+        # Un estado factible con plazas pendientes tiene al menos un candidato.
+        assert i < n
         p = ordered[i]
         pos = positions[i]
-        stack.append((i + 1, cost, points, pending, team))
-        # No se crea una rama de inclusión si la posición está llena.
+        stack.append((i + 1, cost, points, pending, team, upper))
         if pending[pos] > 0:
             rest = list(pending)
             rest[pos] -= 1
             stack.append((i + 1, cost + p.price_units, points + p.points,
-                          tuple(rest), team + (p,)))
-    return finish("optimal" if best is not None else "infeasible")
+                          tuple(rest), team + (p,), upper))
+    return finish("optimal")

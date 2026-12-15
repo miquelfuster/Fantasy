@@ -117,7 +117,7 @@ def test_new_app_live_only():
     assert not app.exception
     winner,certified,rows,_=app.session_state["v2_result"][1]
     assert len(winner.players)==11 and winner.cost<=100_000_000 and len(rows)==7
-    next(b for b in app.button if b.label=="Jugadores").click().run()
+    next(b for b in app.button if b.label=="Mercado").click().run()
     assert not app.exception
 
 

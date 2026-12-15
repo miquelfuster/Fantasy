@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: v3.0 · Gestión avanzada de plantillas y optimización exacta.** La web utiliza exclusivamente el catálogo real de LaLiga Fantasy; los datos sintéticos solo se utilizan en pruebas y experimentos internos.
+> **Estado: v3.1 · Matchday Studio.** Cuatro espacios: Mi equipo, Optimizador, Mercado y Análisis algorítmico. Catálogo real de LaLiga Fantasy, sin datos ficticios en la aplicación.
 
 ## Inicio rápido — versión 2
 
@@ -43,6 +43,14 @@ El antiguo programa se conserva como `academic_app.py` para pruebas internas y r
 - **Análisis:** comparación de cinco métodos y escalabilidad sobre muestras reproducibles del catálogo real, con estados, tiempos, nodos y podas (si el método las contabiliza).
 - **Estimaciones:** mantiene el modelo 60/40 y añade una forma reciente ponderada. La validación temporal compara tres predictores de historial reciente utilizando exclusivamente jornadas anteriores; no valida el modelo de temporada completo ni permite inferir probabilidad de titularidad. No inventa datos ausentes.
 - No se realizan compras ni ventas reales. Los precios introducidos son escenarios; no se garantiza que una operación pueda ejecutarse a esos importes.
+
+## Matchday Studio (v3.1)
+
+- **Mi equipo:** el botón Generar equipo aleatorio selecciona un once de la base de datos real con posiciones válidas y saldo simulado uniforme entre 5 y 35 M€. Muestra la semilla para reproducir el escenario. No modifica la cuenta Fantasy y suspende el guardado local; Volver a mi plantilla anterior restaura jugadores, saldo y registros pendientes. La plantilla de práctica no es una plantilla real del usuario.
+- **Mercado:** reúne el antiguo catálogo de Jugadores y la búsqueda de fichajes; permite consultar todos los registros, ordenar por puntos, precio o rentabilidad, filtrar y comparar jugadores.
+- **Análisis algorítmico:** muestra un marcador con puntuación, estado y tiempo total por método. El presupuesto automático es el punto medio entre el once más barato y el de mayor puntuación sin límite. La muestra por posiciones es reproducible (semilla 42) y el número de combinaciones se calcula como producto de coeficientes binomiales. Las cotas cruzadas permiten comprobar los certificados de optimalidad. Los detalles técnicos y CSV permanecen disponibles.
+- **Identidad visual:** estética de dossier deportivo, pizarra táctica y marcador, con azul pizarra, dorado y tipografía de datos. No utiliza fotografías de terceros.
+- Los resultados de prueba varían con los datos, el escenario y el equipo donde se ejecutan. Los límites temporales siguen siendo necesarios para búsquedas combinatorias.
 
 ## Índice
 

@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
-from app import solve_method
+from academic_app import solve_method
 from data_loader import load_players
 from models import FORMATIONS, Problem, validate_solution
 
@@ -19,7 +19,7 @@ def test_catalogs_and_solver_integration():
 
 
 def test_streamlit_smoke():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "academic_app.py"), default_timeout=20).run()
     assert not app.exception
     next(button for button in app.button if button.label == "Optimizar").click().run()
     assert not app.exception

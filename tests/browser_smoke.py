@@ -16,7 +16,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     with (OUT / "streamlit.log").open("w") as log:
         process = subprocess.Popen(
-            [sys.executable, "-m", "streamlit", "run", "app.py",
+            [sys.executable, "-m", "streamlit", "run", "academic_app.py",
              "--server.headless=true", "--server.address=127.0.0.1",
              "--server.port=8511", "--browser.gatherUsageStats=false"],
             cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,

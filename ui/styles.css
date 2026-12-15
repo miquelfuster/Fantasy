@@ -349,3 +349,14 @@
   .player-dot { width: 1.37rem; height: 1.37rem; }
   .optim-table th, .optim-table td { padding-inline: .42rem; }
 }
+
+/* Estados de búsqueda y accesibilidad. */
+.valid-tag.status-timeout { color: #f3cf83; }
+.valid-tag.status-infeasible { color: #ffaaa1; }
+.valid-tag.status-feasible { color: #c1d9e8; }
+@media (max-width: 760px) {
+  .st-key-scenario [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:last-child {
+    flex-basis: 100%;
+    width: 100%;
+  }
+}

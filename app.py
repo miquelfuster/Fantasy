@@ -1,6 +1,7 @@
 """Interfaz de Fantasy Optimizer para configurar, visualizar y comparar onces."""
 
 from decimal import Decimal
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 
@@ -9,7 +10,9 @@ import streamlit as st
 from models import FORMATIONS, Player, Problem, Result
 from math import comb
 from algorithms import brute_force, greedy, backtracking, branch_and_bound
-from data_loader import load_players
+from data_loader import load_players, load_players_bytes
+from algorithms.common import minimum_cost_team
+from ui.analytics import squad_csv, comparison_csv, quality_gap, upper_score
 from data.generate_players import generate_players
 
 SOLVERS = {
@@ -26,6 +29,7 @@ CATALOGS = {
     "Grande (100)": 100,
     "Avanzado (200)": 200,
     "Completo (500)": DATA_DIR / "players.csv",
+    "CSV personalizado": None,
 }
 
 @st.cache_data
@@ -35,6 +39,11 @@ def read_catalog(path: str, modified_ns: int) -> list[Player]:
 @st.cache_data
 def generated_catalog(size: int, seed: int) -> list[Player]:
     return generate_players(size, seed)
+
+@st.cache_data
+def uploaded_catalog(content: bytes) -> list[Player]:
+    return load_players_bytes(content)
+
 
 def solve_method(problem: Problem, method: str, limit: float) -> Result | None:
     if method == "Fuerza bruta" and comb(len(problem.players), sum(problem.quotas.values())) > 1_000_000:
@@ -62,7 +71,7 @@ def euros(units: int) -> str:
 
 
 def milliseconds(seconds: float) -> str:
-    return f"{seconds * 1000:.1f}".replace(".", ",") + " ms"
+    return f"{seconds * 1000:.3f}".replace(".", ",") + " ms"
 
 
 def pitch_player(player: Player) -> str:
@@ -129,7 +138,7 @@ def render_summary(problem: Problem, result: Result | None) -> None:
         for label, value in metrics
     )
     status = (
-        f'<span class="valid-tag">{_RESULT_LABELS[result.status]}</span>'
+        f'<span class="valid-tag status-{result.status}">{_RESULT_LABELS[result.status]}</span>'
         if result
         else ""
     )
@@ -188,13 +197,14 @@ def render_comparison(results: dict[str, Result | None]) -> None:
 
     for method, result in results.items():
         status = _RESULT_LABELS[result.status] if result else "Omitido (demasiadas combinaciones)"
-        cost = score = time = gap = nodes = prunes = bound = "—"
+        cost = score = time = gap = nodes = prunes = bound = certificate = "—"
         if result:
             time = milliseconds(result.elapsed_seconds)
             times.append((method, result.elapsed_seconds, time))
             nodes = count(result.nodes_explored)
             prunes = count(result.nodes_pruned)
             bound = count(result.pruned_bound)
+            certificate = count(upper_score(result))
             if result.total_cost is not None and result.total_points is not None:
                 cost = euros(result.total_cost)
                 score = str(result.total_points)
@@ -203,11 +213,11 @@ def render_comparison(results: dict[str, Result | None]) -> None:
                     gap = f"{100 * (optimum - result.total_points) / optimum:.2f}%" if optimum else "0,00%"
         rows.append(f'<tr><th scope="row">{escape(method)}</th><td>{status}</td>'
                     f'<td>{score}</td><td>{cost}</td><td>{time}</td><td>{nodes}</td>'
-                    f'<td>{prunes}</td><td>{bound}</td><td>{gap}</td></tr>')
+                    f'<td>{prunes}</td><td>{bound}</td><td>{certificate}</td><td>{gap}</td></tr>')
     st.html(
         '<div class="optim-panel table-wrap"><table class="optim-table" aria-label="Comparación">'
         '<thead><tr><th>Método</th><th>Estado</th><th>Puntos</th><th>Coste</th>'
-        '<th>Tiempo</th><th>Nodos</th><th>Podas</th><th>Por cota</th><th>Brecha</th></tr></thead><tbody>'
+        '<th>Tiempo</th><th>Nodos</th><th>Podas</th><th>Por cota</th><th>Cota superior</th><th>Brecha real</th></tr></thead><tbody>'
         + "".join(rows) + "</tbody></table></div>"
     )
     st.caption("Los nodos de fuerza bruta son combinaciones; no son directamente comparables con los nodos DFS. "
@@ -224,6 +234,7 @@ def render_comparison(results: dict[str, Result | None]) -> None:
         st.success(f"Óptimo demostrado: {optimum} puntos.")
     else:
         st.info("No se ha demostrado el óptimo en esta comparación.")
+    st.download_button("Descargar comparación (CSV)", comparison_csv(results), "comparacion.csv", "text/csv", key="export_comparison")
 
 
 def main() -> None:
@@ -234,7 +245,7 @@ def main() -> None:
         '<span class="brand-mark" aria-hidden="true"></span>Fantasy Optimizer</div>'
         '<span class="demo-label"><i aria-hidden="true"></i>Optimización real</span></div>'
         '<header class="optim-hero"><h1>Construye tu once<span>.</span></h1>'
-        '<p>Jugadores sintéticos · cuatro algoritmos · resultados calculados.</p>'
+        '<p>Cuatro algoritmos · presupuesto real del modelo · resultados calculados.</p>'
         '</header>'
     )
 
@@ -246,19 +257,29 @@ def main() -> None:
             catalog = st.selectbox("Catálogo", tuple(CATALOGS))
         with budget_field:
             euros_millions = st.number_input(
-                "Presupuesto (M€)", min_value=0.0, value=100.0, step=0.1, format="%.1f"
+                "Presupuesto (M€)", min_value=0.0, max_value=1_000_000.0, value=100.0, step=0.1, format="%.1f"
             )
         with formation_field:
             formation = st.selectbox("Formación", tuple(FORMATIONS))
         with method_field:
-            method = st.selectbox("Algoritmo", ALGORITHMS)
+            method = st.selectbox("Algoritmo", ALGORITHMS, index=3)
         with limit_field:
             time_limit = st.number_input("Límite (s)", min_value=0.0, max_value=30.0, value=5.0, step=0.5)
 
     budget = round(Decimal(str(euros_millions)) * 10)
     source = CATALOGS[catalog]
     try:
-        if isinstance(source, int):
+        if source is None:
+            with st.expander("Importar catálogo personalizado", expanded=True):
+                st.caption("CSV UTF-8: id,name,position,club,price_units,points. Precio en décimas de millón; posiciones POR, DEF, MED, DEL.")
+                upload = st.file_uploader("Selecciona un CSV", type=["csv"], key="custom_catalog")
+                if upload is None:
+                    st.info("Sube un catálogo para empezar. Los datos no se guardan en el repositorio.")
+                    st.stop()
+                content = upload.getvalue()
+                players = uploaded_catalog(content)
+                version = sha256(content).hexdigest()
+        elif isinstance(source, int):
             version = 42
             players = generated_catalog(source, version)
         else:
@@ -270,8 +291,20 @@ def main() -> None:
         st.stop()
     scenario = (catalog, version, budget, formation, time_limit)
     selection = (*scenario, method)
+    cheapest = minimum_cost_team(Problem(players, sum(p.price_units for p in players),
+                                        FORMATIONS[formation].copy()))
+    if cheapest is None:
+        st.warning("No hay suficientes jugadores de alguna posición para esta formación.")
+    else:
+        minimum = sum(p.price_units for p in cheapest)
+        if minimum > budget:
+            st.warning(f"Presupuesto insuficiente: hacen falta al menos {euros(minimum)} para esta formación.")
+        else:
+            st.caption(f"{len(players)} candidatos · Coste mínimo factible: {euros(minimum)} · {euros(budget - minimum)} disponibles sobre ese mínimo.")
 
-    squad_tab, compare_tab, catalog_tab = st.tabs(("Alineación", "Comparar algoritmos", "Catálogo"))
+    squad_tab, compare_tab, formations_tab, catalog_tab = st.tabs(
+        ("Alineación", "Comparar algoritmos", "Explorar formaciones", "Catálogo")
+    )
     with squad_tab:
         info, action = st.columns([3, 1], vertical_alignment="center")
         with info:
@@ -302,6 +335,25 @@ def main() -> None:
             render_summary(problem, result)
             if result and result.players:
                 render_squad(result.players)
+                st.download_button("Descargar once (CSV)", squad_csv(result.players),
+                                   "alineacion.csv", "text/csv", key="export_squad")
+            if result and upper_score(result) is not None and result.players:
+                upper = upper_score(result)
+                gap = quality_gap(result)
+                if result.status == "optimal":
+                    st.success("Óptimo certificado: ninguna otra alineación factible supera estos puntos.")
+                elif gap is not None:
+                    st.caption(f"Cota superior certificada: {upper} pts · brecha máxima: {gap:.2f} %.")
+                    st.progress(result.total_points / upper if upper else 1.0,
+                                text="Puntuación alcanzada respecto a la cota superior")
+            if result and result.nodes_explored is not None:
+                with st.expander("Diagnóstico de búsqueda"):
+                    st.metric("Nodos o combinaciones evaluados", result.nodes_explored)
+                    if result.nodes_pruned is not None:
+                        a, b = st.columns(2)
+                        a.metric("Podas de factibilidad", result.pruned_feasibility or 0)
+                        b.metric("Podas por cota o dominancia", result.pruned_bound or 0)
+                        st.caption("Las ramas de inclusión con cuota llena no se generan. Cada poda contabilizada corresponde a un estado visitado.")
 
     with compare_tab:
         context, compare_action = st.columns([3, 1], vertical_alignment="center")
@@ -319,11 +371,60 @@ def main() -> None:
         else:
             st.info("Pulsa Comparar métodos para medir los cuatro algoritmos sobre la misma instancia.")
 
+    with formations_tab:
+        st.caption("Compara las tres formaciones con Branch and Bound, el mismo catálogo y presupuesto.")
+        formation_key = (catalog, version, budget, time_limit)
+        if st.button("Comparar formaciones", type="primary"):
+            with st.spinner("Calculando las formaciones…"):
+                st.session_state["formations"] = (formation_key, {
+                    name: branch_and_bound.solve(Problem(players, budget, quotas.copy()), time_limit)
+                    for name, quotas in FORMATIONS.items()
+                })
+        saved_formations = st.session_state.get("formations")
+        if saved_formations and saved_formations[0] == formation_key:
+            results = saved_formations[1]
+            teams = [(name, r) for name, r in results.items() if r.players is not None]
+            st.dataframe([{"Formación": name, "Estado": _RESULT_LABELS[r.status],
+                           "Puntos": r.total_points, "Coste (M€)": r.total_cost / 10 if r.total_cost is not None else None,
+                           "Cota superior": upper_score(r), "Tiempo (ms)": r.elapsed_seconds * 1000}
+                          for name, r in results.items()], hide_index=True, width="stretch")
+            if teams:
+                winner, winning = max(teams, key=lambda pair: pair[1].total_points)
+                certified = all(r.status == "infeasible" or
+                                (upper_score(r) is not None and upper_score(r) <= winning.total_points)
+                                for r in results.values())
+                st.success(f"{'Mejor formación certificada' if certified else 'Mejor formación encontrada'}: {winner} · {winning.total_points} puntos.")
+                render_pitch(winner, "Branch and Bound", winning)
+            else:
+                st.info("No se encontró ninguna alineación válida.")
+            st.download_button("Descargar comparación de formaciones (CSV)",
+                               comparison_csv(results), "formaciones.csv", "text/csv", key="export_formations")
+
     with catalog_tab:
-        st.caption(f"{len(problem.players)} jugadores ficticios · precios y puntos sintéticos")
-        st.dataframe([{"ID": p.id, "Jugador": p.name, "Posición": p.position, "Club": p.club,
-                       "Precio (M€)": p.price_units / 10, "Puntos": p.points}
-                      for p in problem.players], hide_index=True, width="stretch")
+        st.caption(f"{len(players)} jugadores · " +
+                   ("datos proporcionados por el usuario" if source is None else "nombres, precios y puntos sintéticos"))
+        search, pos_field, club_field = st.columns([1.5, 1, 1])
+        with search:
+            query = st.text_input("Buscar jugador o club", key="catalog_search").strip().casefold()
+        with pos_field:
+            positions = st.multiselect("Posiciones", ("POR", "DEF", "MED", "DEL"))
+        with club_field:
+            clubs = st.multiselect("Clubes", sorted({p.club for p in players}))
+        filtered = [p for p in players if (not query or query in (p.name + " " + p.club).casefold())
+                    and (not positions or p.position in positions) and (not clubs or p.club in clubs)]
+        st.caption(f"{len(filtered)} de {len(players)} jugadores. Los filtros solo afectan a esta tabla.")
+        if filtered:
+            st.dataframe([{"ID": p.id, "Jugador": p.name, "Posición": p.position, "Club": p.club,
+                           "Precio (M€)": p.price_units / 10, "Puntos": p.points,
+                           "Puntos/M€": round(10 * p.points / p.price_units, 2)}
+                          for p in filtered], hide_index=True, width="stretch")
+        else:
+            st.info("No hay jugadores que coincidan con los filtros.")
+        with st.expander("Cómo interpretar los métodos"):
+            st.markdown("**Greedy:** prioriza la relación puntos/precio. Rápido, sin garantía de óptimo.  \n"
+                        "**Fuerza bruta:** enumera combinaciones; solo aconsejable en catálogos pequeños.  \n"
+                        "**Backtracking:** descarta ramas que no pueden cumplir las restricciones.  \n"
+                        "**Branch and Bound:** añade cotas de puntuación y dominancia; si termina, certifica el óptimo.")
 
 
 if __name__ == "__main__":

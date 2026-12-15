@@ -1,0 +1,1 @@
+n,seed,repetition,budget,formation,algorithm,time_limit_s,status,total_cost,total_points,elapsed_ms,nodes_explored,nodes_pruned,pruned_feasibility,pruned_bound

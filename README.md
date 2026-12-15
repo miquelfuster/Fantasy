@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: programa funcional (v0.3).** Cuatro algoritmos, cotas certificadas, comparación de formaciones y catálogos personalizados. Los CSV incluidos son sintéticos. Los experimentos de v0.2 se conservan como histórico; los nuevos resultados corresponden a la implementación actual.
+> **Estado: programa funcional (v0.3).** Cuatro algoritmos, cotas certificadas, comparación de formaciones y catálogos personalizados. Los CSV incluidos son sintéticos. Los experimentos de v0.2 se conservan como histórico. La comparación reproducible entre ambas versiones está en [benchmarks](benchmarks/optimized.csv).
 
 ## Índice
 
@@ -576,6 +576,9 @@ A es el primero por ratio, pero comprarlo dejaría solo una unidad, insuficiente
 Añadir pruebas cruzadas en al menos 20 instancias pequeñas reproducibles: si la fuerza bruta termina y demuestra un óptimo, Backtracking y B&B deben obtener los mismos puntos. Greedy debe devolver un equipo válido o identificar inviabilidad, y nunca superar un óptimo demostrado. Comprobar también consistencia de totales y contadores. No exigir que todos los métodos devuelvan los mismos IDs cuando haya empate.
 
 ## 10. Experimentos y análisis de eficiencia
+
+**Verificación v0.3:** [resultados anteriores](benchmarks/baseline-v02.csv) y [resultados optimizados](benchmarks/optimized.csv), [metadatos](benchmarks/optimized.metadata.txt). Ambos se ejecutaron en el mismo runner, con idénticos escenarios (20, 80, 200 y 500 jugadores, dos semillas, tres presupuestos y límite de 0,5 s). Cada versión tiene 96 registros, incluidos los casos de fuerza bruta omitidos. Branch and Bound en v0.3 certificó el óptimo en los 24 escenarios; para 500 jugadores, la mediana de ejecución fue de 10,530 ms. Los tiempos dependen de la máquina y de los datos. El registro corresponde al código `ddd5991`.
+
 
 **Estudio histórico (v0.2, anterior a las cotas mejoradas):** [informe y conclusiones](benchmarks/report.md), [CSV histórico](benchmarks/study.csv) y [metadatos](benchmarks/study.metadata.txt). El estudio usa cinco tamaños, tres semillas, tres repeticiones y un límite de 0,5 s por método; el protocolo original de 5 s sigue disponible. El CSV results.csv es la salida de nuevas ejecuciones locales.
 

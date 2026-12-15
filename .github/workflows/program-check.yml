@@ -12,6 +12,8 @@ on:
       - "tests/browser_fixture_app.py"
       - "tests/test_transfers.py"
       - "tests/test_v3.py"
+      - "tests/test_matchday.py"
+      - ".streamlit/config.toml"
       - "ui/**"
       - "algorithms/**"
       - "tests/browser_smoke.py"

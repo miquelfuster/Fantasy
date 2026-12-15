@@ -77,7 +77,7 @@ def show_lineup(result,objective,budget,transfer=None):
         choices={r.formation:r for r in alternatives}
         display=st.selectbox("Mostrar alineación",list(choices),
             format_func=lambda f:f+" · "+points(choices[f].score)+" pts"+(" · mejor" if f==winner.formation else ""),
-            key="show_formation_"+winner.formation+"_"+str(winner.score)+"_"+str(winner.cost))
+            key="show_formation_"+winner.formation+"_"+str(winner.score)+"_"+str(winner.cost)+"_"+str(tuple(p.id for p in winner.players)))
         viewed=choices[display]
         left,right=st.columns([1.5,1],gap="large")
         with left:
@@ -129,7 +129,7 @@ def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
             with after:
                 pitch(lineup,objective,"Once optimizado",{p.id for p in plan.bought})
                 st.metric("Puntos optimizados",points(lineup.score),f"{delta/100:+.2f} pts")
-            st.caption("Las tarjetas verdes indican nuevas incorporaciones.")
+            st.caption("Las tarjetas doradas indican nuevas incorporaciones.")
     else:
         st.caption("La plantilla inicial no permite formar un once completo con las formaciones solicitadas; no se calcula una mejora porcentual ficticia.")
     left,right=st.columns(2,gap="large")
@@ -440,6 +440,8 @@ def squad_settings(players,objective):
                 if saved is None:
                     st.info("Todavía no hay una copia guardada.")
                 else:
+                    st.session_state.pop("practice_seed",None)
+                    st.session_state.pop("practice_backup",None)
                     st.session_state["squad_missing"]=[]
                     st.session_state["squad_ids"]=list(saved.ids)
                     st.session_state["_squad_ids"]=list(saved.ids)
@@ -451,6 +453,8 @@ def squad_settings(players,objective):
         if upload is not None and st.button("Cargar plantilla"):
             try:
                 saved=decode_squad(upload.getvalue())
+                st.session_state.pop("practice_seed",None)
+                st.session_state.pop("practice_backup",None)
                 st.session_state["squad_missing"]=[]
                 st.session_state["squad_ids"]=list(saved.ids)
                 st.session_state["_squad_ids"]=list(saved.ids)

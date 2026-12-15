@@ -22,6 +22,8 @@ jobs:
           from fantasy.optimizer import optimize, FORMATIONS
           from fantasy.transfers import optimize_transfers, build_transfer_plan
           from fantasy.forecast import validate_recent
+          from fantasy.scenarios import random_squad, balanced_sample, budget_for_experiment
+          from fantasy.lab import compare, summarize
           try:
               c = fetch_catalog(cache=None)
           except (ValueError, OSError) as exc:
@@ -52,6 +54,14 @@ jobs:
                   assert len(plan.sold)<=1 and plan.cash_after>=0
                   print("LIVE_CAPPED_TRANSFERS", "certified=", certified, "seconds=", round(seconds,3),
                         "sales=",len(plan.sold),"cash_after=",plan.cash_after)
+              practice=random_squad(c.players,"Estimación",20261215)
+              winner,certified,rows,seconds=optimize_transfers(c.players,practice.players,practice.cash,FORMATIONS,limit=3)
+              assert winner is not None and build_transfer_plan(practice.players,winner.players,practice.cash).cash_after>=0
+              print("LIVE_PRACTICE",len(practice.players),"cash=",practice.cash,"certified=",certified,"seconds=",round(seconds,3))
+              sample=balanced_sample(c.players,"4-3-3","Estimación",15)
+              results=compare(sample,budget_for_experiment(sample,"4-3-3","Estimación"),"4-3-3","Estimación",1)
+              print("LIVE_LAB",[(name,r.status,round(elapsed*1000,3)) for name,(r,elapsed) in results.items()])
+              assert not summarize(results)["conflict"] and summarize(results)["optimum"] is not None
               print("LIVE_FORECAST_VALIDATION",validate_recent(c.players))
               unlimited, certified, rows, seconds = optimize(c.players, None, FORMATIONS, "Estimación")
               assert unlimited and certified

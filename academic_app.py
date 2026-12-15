@@ -42,7 +42,7 @@ def generated_catalog(size: int, seed: int) -> list[Player]:
     return generate_players(size, seed)
 
 def solve_method(problem: Problem, method: str, limit: float) -> Result | None:
-    if method == "Fuerza bruta" and comb(len(problem.players), sum(problem.quotas.values())) > 1_000_000:
+    if method == "Fuerza bruta" and brute_force.combination_count(problem) > 1_000_000:
         return None  # Omisión explícita, no timeout.
     return SOLVERS[method](problem, limit)
 

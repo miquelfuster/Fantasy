@@ -12,11 +12,11 @@ import streamlit as st
 from fantasy.catalog import fetch_catalog, load_cache
 from fantasy.optimizer import FORMATIONS, METHODS, optimize, score
 from fantasy.transfers import transfer_budget, optimize_transfers, build_transfer_plan
-from fantasy.squad import encode_squad, decode_squad, read_squad, write_squad, PATH as SQUAD_PATH
+from fantasy.squad import encode_squad, decode_squad, read_squad, write_squad
 from fantasy.forecast import validate_recent
 
 ROOT=Path(__file__).resolve().parent
-OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados"}
+OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados", "Forma reciente":"Forma reciente ponderada"}
 STATUS={"optimal":"Óptimo certificado","feasible":"Factible","timeout":"Límite alcanzado","infeasible":"Inviable","skipped":"Omitido"}
 POSITIONS=("POR","DEF","MED","DEL")
 
@@ -220,7 +220,7 @@ def sample_catalogue(players,formation,objective,size,seed=42):
 
 def analysis_page(players,objective,identity):
     st.subheader("Cinco métodos, una misma instancia")
-    st.caption("Los métodos exhaustivos se estudian con muestras pequeñas. La fuerza bruta se omite si supera un millón de combinaciones; no se cuenta como fallo.")
+    st.caption("La fuerza bruta enumera únicamente equipos que cumplen las cuotas de posición. Se omite si supera un millón de combinaciones válidas por posición; no se cuenta como fallo.")
     a,b,c,d=st.columns(4)
     with a:
         formation=st.selectbox("Formación de prueba",tuple(FORMATIONS))
@@ -252,7 +252,7 @@ def analysis_page(players,objective,identity):
     rows=[{"Método":name,"Estado":STATUS[r.status],"Puntos":None if r.score is None else r.score/100,
            "Cota":None if r.upper is None else r.upper/100,"Coste (€)":r.cost,
            "Tiempo de búsqueda (ms)":round(r.seconds*1000,3) if r.status!="skipped" else None,
-           "Estados / nodos":r.nodes,
+           "Estados / nodos":r.nodes,"Podas":r.pruned,
            "Diferencia en puntos":None if optimum is None or r.score is None else (optimum-r.score)/100}
           for name,(r,_) in results.items()]
     st.dataframe(rows,hide_index=True,width="stretch")
@@ -269,6 +269,36 @@ def analysis_page(players,objective,identity):
     for row in rows:
         writer.writerow(dict(formation=formation,objective=objective,budget_eur=budget,candidates=len(sample),limit_s=limit,**row))
     st.download_button("Descargar comparación (CSV)",stream.getvalue().encode("utf-8-sig"),"cinco-metodos.csv","text/csv")
+
+
+def scaling_page(players,objective,identity):
+    with st.expander("Experimento de escalabilidad"):
+        st.caption("Muestras reproducibles del catálogo, misma formación y presupuesto. Los métodos tienen 0,25 s por escenario. Las ejecuciones interrumpidas se conservan como tales.")
+        formation=st.selectbox("Formación del experimento",tuple(FORMATIONS),key="scaling_formation")
+        budget=round(Decimal(str(st.number_input("Presupuesto del experimento (M€)",min_value=0.,value=100.,step=5.,key="scaling_budget")))*1_000_000)
+        key=(identity,objective,formation,budget)
+        if st.button("Medir escalabilidad"):
+            rows=[]
+            with st.spinner("Midiendo los algoritmos…"):
+                for size in sorted({min(n,len(players)) for n in (15,20,40,100,200,len(players))}):
+                    sample=sample_catalogue(players,formation,objective,size)
+                    for name in METHODS:
+                        _,_,result,elapsed=optimize(sample,budget,(formation,),objective,method=name,limit=.25)
+                        r=result[0]
+                        rows.append({"Candidatos":len(sample),"Método":name,"Estado":STATUS[r.status],
+                                     "Tiempo (ms)":round(elapsed*1000,3) if r.status!="skipped" else None,
+                                     "Puntos":None if r.score is None else r.score/100,
+                                     "Cota":None if r.upper is None else r.upper/100,
+                                     "Nodos":r.nodes,"Podas":r.pruned})
+            st.session_state["scaling_results"]=(key,rows)
+        saved=st.session_state.get("scaling_results")
+        if saved and saved[0]==key:
+            import pandas as pd
+            df=pd.DataFrame(saved[1])
+            st.line_chart(df,x="Candidatos",y="Tiempo (ms)",color="Método")
+            st.dataframe(df,hide_index=True,width="stretch")
+            st.download_button("Descargar experimento (CSV)",df.to_csv(index=False).encode("utf-8-sig"),"escalabilidad.csv","text/csv")
+            st.caption("Tiempo total medido, incluida la preparación del problema; los timeouts no son óptimos. Los métodos omitidos no tienen tiempo registrado.")
 
 
 
@@ -355,9 +385,12 @@ def squad_settings(players,objective):
             except ValueError as exc:
                 st.error(str(exc))
     previous=st.session_state.get("_squad_ids",st.session_state.get("squad_ids",[]))
-    missing=set(previous)-byid.keys()
+    missing=(set(previous)|set(st.session_state.get("squad_missing",[])))-byid.keys()
     if missing:
-        st.warning(f"{len(missing)} jugador(es) ya no figuran en el catálogo. Se excluyen del cálculo; revisa tu plantilla.")
+        st.warning(f"{len(missing)} jugador(es) ya no figuran en el catálogo. Confirma su retirada antes de optimizar; no se supone que puedas venderlos.")
+        if st.button("Confirmar retirada de jugadores sin datos"):
+            missing=set()
+    st.session_state["squad_missing"]=sorted(missing)
     st.session_state["_squad_ids"]=[i for i in previous if i in byid]
     ids=st.multiselect("Jugadores de mi plantilla",list(byid),format_func=lambda i:label(byid[i]),
                        key="_squad_ids",placeholder="Busca por nombre y añade todos tus jugadores")
@@ -371,7 +404,10 @@ def squad_settings(players,objective):
     cash=round(Decimal(str(cash_m))*1_000_000)
     if local and not missing:
         try:
-            if read_squad()!=decode_squad(encode_squad(ids,cash)):
+            stored=read_squad()
+            if stored is not None and not ids and stored.ids:
+                st.info("Hay una plantilla local anterior. Recupérala antes de sustituirla por una vacía.")
+            elif stored!=decode_squad(encode_squad(ids,cash)):
                 write_squad(ids,cash)
         except (OSError,ValueError) as exc:
             st.warning("No se pudo guardar la plantilla local: "+str(exc))
@@ -437,11 +473,14 @@ def main():
     if objective=="Estimación":
         with st.expander("Cómo se estima la puntuación"):
             st.caption("60 % media de la temporada y 40 % media de hasta cinco jornadas disponibles; si no hay forma reciente, se usa la media. Modelo propio, no predicción oficial. Los rivales y bajas no se convierten en ajustes sin calibración.")
+    if objective=="Forma reciente":
+        st.caption("Media ponderada de las últimas jornadas disponibles: más peso a las recientes. Sin historial reciente, se utiliza la media de temporada.")
     if page in ("Jugadores","Mercado"):
         catalogue_page(players,objective,page=="Mercado")
         return
     if page=="Análisis algorítmico":
         analysis_page(players,objective,identity)
+        scaling_page(players,objective,identity)
         with st.expander("Validación histórica de las estimaciones"):
             st.caption("Se comparan predicciones de jornadas pasadas usando solo jornadas anteriores consecutivas, sin usar la media actual de temporada (evita fuga de información).")
             validation=validate_recent(players)
@@ -509,7 +548,7 @@ def main():
     scenario=(identity,page,mode,tuple(p.id for p in available),tuple(p.id for p in current),cash,budget,
               formation,objective,locked,tuple(excluded),method,limit,repr(settings))
     action="Optimizar mi equipo" if transfer else "Calcular mejor once"
-    if st.button(action,type="primary",width="stretch",disabled=keep_all and len(current)-len(settings["reserves"])>11):
+    if st.button(action,type="primary",width="stretch",disabled=(keep_all and len(current)-len(settings["reserves"])>11) or (page=="Mi equipo" and bool(st.session_state.get("squad_missing")))):
         st.session_state.pop("v2_result",None)
         try:
             with st.spinner("Buscando el once de mayor puntuación…"):

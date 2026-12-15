@@ -13,6 +13,7 @@ class Runtime:
         validate_time_limit(time_limit)
         self.problem = problem
         self.deadline = self.start + time_limit
+        self.feasible_team = None
 
     def expired(self) -> bool:
         return perf_counter() >= self.deadline
@@ -32,4 +33,5 @@ class Runtime:
         team = minimum_cost_team(self.problem)
         if self.expired():
             return "timeout"
+        self.feasible_team = team
         return "infeasible" if team is None else None

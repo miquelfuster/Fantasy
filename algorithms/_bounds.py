@@ -109,3 +109,39 @@ def suffix_tables(ordered, quotas, multipliers, run):
             groups[pos] = tuple(row)
             table[i] = tuple(groups)
     return positions, minimum, maximum
+
+
+def improve_incumbent(problem, team, run, offer, steps=8):
+    """Mejora local conservando cuotas y presupuesto; no certifica el óptimo."""
+    team = list(team)
+    ids = {p.id for p in team}
+    balance = problem.budget - sum(p.price_units for p in team)
+    points = sum(p.points for p in team)
+    groups = {pos: [] for pos in POSITIONS}
+    for player in problem.players:
+        groups[player.position].append(player)
+
+    for _ in range(steps):
+        check(run)
+        best = None
+        for i, current in enumerate(team):
+            for candidate in groups[current.position]:
+                check(run)
+                if candidate.id in ids:
+                    continue
+                extra = candidate.price_units - current.price_units
+                gain = candidate.points - current.points
+                if extra > balance or gain < 0 or (gain == 0 and extra >= 0):
+                    continue
+                key = (gain, -extra, -candidate.id, -current.id)
+                if best is None or key > best[0]:
+                    best = (key, i, candidate, extra, gain)
+        if best is None:
+            return
+        _, i, candidate, extra, gain = best
+        ids.remove(team[i].id)
+        ids.add(candidate.id)
+        team[i] = candidate
+        balance -= extra
+        points += gain
+        offer(team, points)

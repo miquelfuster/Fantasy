@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: MVP funcional (v0.2).** Los cuatro algoritmos, la interfaz y los catálogos están integrados. GitHub Actions verificó 171 pruebas y un estudio de 540 registros. Consulta [resultados y metodología](benchmarks/report.md). Los datos son sintéticos y los resultados exactos solo se certifican si la búsqueda termina.
+> **Estado: programa funcional (v0.3).** Cuatro algoritmos, cotas certificadas, comparación de formaciones y catálogos personalizados. Los CSV incluidos son sintéticos. Los experimentos de v0.2 se conservan como histórico; los nuevos resultados corresponden a la implementación actual.
 
 ## Índice
 
@@ -170,9 +170,9 @@ Podar en cuanto:
 - El coste supera el presupuesto.
 - Una posición queda sobreocupada.
 - No hay suficientes candidatos restantes de alguna posición.
-- Opcionalmente, el coste mínimo de completar las cuotas supera el saldo (si se implementa, debe usarse también en B&B para comparar de forma justa).
+- El coste mínimo de completar las cuotas supera el saldo (tabla por sufijo, posición y cuota, compartida con B&B).
 
-Precalcular los conteos de candidatos restantes por posición para que esa comprobación sea O(1), pues hay cuatro posiciones. Se puede almacenar una tabla de sufijos de n+1 filas y cuatro columnas.
+Se precalcula el coste mínimo para seleccionar cada número de plazas pendientes por posición y sufijo; una cuota imposible se representa mediante None. Consultar las cuatro posiciones por nodo cuesta O(1).
 
 Al encontrar una plantilla completa, actualizar la mejor conocida y seguir buscando. No añadir una cota sobre los puntos en este método: esa es la diferencia principal con B&B.
 
@@ -195,9 +195,9 @@ La implementación utiliza una pila DFS explícita de estados y tuplas inmutable
 
 **Archivo:** `algorithms/branch_and_bound.py`
 
-Usar el mismo orden y las mismas podas de factibilidad que Backtracking. Añadir una cota superior de puntos: una estimación optimista de lo mejor que puede conseguir cualquier solución descendiente.
+Comparte las podas de factibilidad de Backtracking; además utiliza cotas superiores, un orden de candidatos basado en la relajación del presupuesto y dominancia entre estados. Se compara el rendimiento de las implementaciones completas, no únicamente el efecto aislado de una poda.
 
-**Incumbente:** mejor solución factible encontrada. Inicializarla con Greedy cuando haya tiempo suficiente. El tiempo gastado por Greedy forma parte del tiempo total de B&B; pasarle únicamente el tiempo restante. Si no devuelve equipo, seguir la búsqueda si queda tiempo.
+**Incumbente:** comienza con la plantilla de coste mínimo factible. Se intenta mejorar con Greedy, con los equipos de la relajación y mediante intercambios locales dentro de una posición. Todas estas operaciones consumen el mismo límite de tiempo del método.
 
 **Cota obligatoria U_pos:** sumar los puntos ya seleccionados y, para cada posición, los mejores puntos de los jugadores restantes hasta cubrir sus plazas pendientes, ignorando el presupuesto.
 
@@ -205,7 +205,7 @@ $$
 U_{pos}=P_{actual}+\sum_r \operatorname{TopSum}_{q_r}(I_r\cap R)
 $$
 
-Aquí q_r son las plazas pendientes y R los jugadores no procesados. Dado que la cota ignora una restricción (presupuesto), cualquier solución factible de esa rama tendrá como máximo esos puntos. Al ordenar por puntos, basta recorrer el sufijo una vez, tomando como máximo q_r elementos de cada posición.
+Aquí q_r son las plazas pendientes y R los jugadores no procesados. Dado que la cota ignora una restricción (presupuesto), cualquier solución factible de esa rama tendrá como máximo esos puntos. Esta cota corresponde al multiplicador cero de la tabla de sufijos descrita a continuación.
 
 Ejemplo: el equipo parcial tiene 60 puntos, falta un portero y dos defensas. Los mejores puntos restantes son 12 para porteros y 20, 17 para defensas. La cota es 60 + 12 + 20 + 17 = 109. Si la mejor plantilla encontrada ya tiene 112 puntos, podemos descartar esa rama sin perder una solución mejor.
 
@@ -224,20 +224,30 @@ flowchart TD
 
 La poda por cota solo se aplica cuando existe una incumbente factible. Si la cota es igual a su puntuación, también podemos podar porque no buscamos todos los empates. Si termina la búsqueda, la incumbente es óptima. Si hay timeout, es únicamente la mejor solución conocida, no un óptimo demostrado.
 
-**Ampliación opcional:** cota de mochila fraccionaria U_frac que usa el presupuesto restante e ignora las cuotas, permitiendo fracciones de jugadores. Ordenar por puntos/precio, llenar la capacidad y fraccionar el último elemento. La cota combinada min(U_pos, U_frac) es válida y puede ser más ajustada. Usar aritmética exacta o redondeo hacia arriba seguro para no podar por errores de coma flotante. Medir si el coste de calcularla compensa los nodos ahorrados. No es requisito inicial.
+**Cota que incorpora el presupuesto (relajación lagrangiana):** para cada multiplicador no negativo m/S, con S = 1024, cualquier extensión factible con saldo B_r cumple
+
+$$
+P_{final} \le P_{actual}+\left\lfloor\frac{m B_r+\sum_r \operatorname{TopSum}_{q_r}(S p_i-m c_i)}{S}\right\rfloor.
+$$
+
+La suma selecciona los mejores valores ajustados por posición entre los jugadores restantes, sin exigir presupuesto en esa selección. La desigualdad es válida porque el coste de una extensión factible es como máximo B_r y m es no negativo. Los puntos son enteros, por lo que redondear hacia abajo es seguro; no se usan flotantes en las cotas.
+
+Se eligen hasta siete multiplicadores mediante una búsqueda acotada en la raíz y se precalculan las mejores sumas por sufijo, posición y cuota mediante la recurrencia 0/1 de programación dinámica. En cada nodo se toma el mínimo de las cotas. Si el mismo sufijo, coste y cuotas ya se alcanzaron con igual o mayor puntuación, se descarta el estado dominado. El mapa de dominancia tiene un máximo de 100.000 entradas para acotar la memoria.
+
+La cota de los estados abiertos y la incumbente permiten devolver un intervalo certificado incluso durante un timeout. Si ambas coinciden, la solución es óptima. Una cota no es una puntuación alcanzada: nunca debe presentarse como tal.
 
 ### 4.5 Complejidad esperada
 
-Sea n el número de candidatos y k la suma de cuotas. El análisis corresponde a las implementaciones propuestas; se revisará cuando tengamos código final.
+Sea n el número de candidatos y k la suma de cuotas. El análisis corresponde a la implementación actual; L representa el número de multiplicadores (máximo 7) y D el límite del mapa de dominancia (100.000).
 
 | Método | Tiempo, cota superior de peor caso | Espacio auxiliar | Garantía si termina |
 | --- | --- | --- | --- |
 | Fuerza bruta | O(k · C(n,k) + n log n) | O(n+k) | Óptimo |
 | Greedy con completitud | O(n² + n log n) | O(n) | Factible, no necesariamente óptimo |
-| Backtracking | O(k · 2^n + n log n), con copia de tuplas de hasta k elementos | O(nk+n) | Óptimo |
-| Branch and Bound | O(n · 2^n + n²), incluida la inicialización Greedy | O(nk+n) | Óptimo |
+| Backtracking | O(k · 2^n + nk + n log n) | O(nk+n) | Óptimo |
+| Branch and Bound | O((k+L) · 2^n + Lnk + n² + n log n), con operaciones aritméticas de coste unitario | O(Lnk + nk + D) | Óptimo |
 
-Las cotas incluyen el preprocesamiento, y B&B incluye la solución inicial Greedy O(n²). En los métodos DFS la pila contiene hasta O(n) estados con tuplas de hasta k elementos; para k fijo, el espacio auxiliar es O(n). El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
+Las cotas incluyen las tablas de sufijos, la inicialización Greedy O(n²) y las mejoras locales de número acotado de iteraciones. El orden de candidatos de B&B usa los valores ajustados por el multiplicador elegido. Para k y L fijos, y con el límite fijo del mapa de dominancia, el espacio auxiliar crece linealmente con n. El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
 
 ## 5. Datos y generación de escenarios
 
@@ -385,6 +395,7 @@ class Result:
     nodes_pruned: int | None = None
     pruned_feasibility: int | None = None
     pruned_bound: int | None = None
+    upper_bound: int | None = None  # cota superior certificada (B&B)
 ```
 
 Los algoritmos tratarán Problem y sus listas/diccionarios como solo lectura, aunque Python no impida mutarlos. La interfaz copiará las cuotas al crear cada instancia.
@@ -405,13 +416,13 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
 | infeasible | Se ha demostrado que no existe ninguna plantilla válida |
 | timeout | Se interrumpió la búsqueda; puede existir o no un equipo válido encontrado |
 
-Si no existe equipo devuelto, players, total_cost y total_points serán None. Si hay equipo, el resultado contendrá los jugadores originales (ordenados por ID ascendente), coste y puntos calculados de esa misma lista. El resultado timeout con equipo no es equivalente a optimal. Un timeout sin equipo tampoco es prueba de inviabilidad.
+Si no existe equipo devuelto, players, total_cost y total_points serán None. Si hay equipo, el resultado contendrá los jugadores originales (ordenados por ID ascendente), coste y puntos calculados de esa misma lista. El resultado timeout con equipo no es equivalente a optimal. Un timeout sin equipo tampoco es prueba de inviabilidad. upper_bound es opcional: cuando existe, garantiza que el óptimo no supera ese valor; para un óptimo certificado de B&B coincide con los puntos.
 
 Contadores:
 
 - Fuerza bruta: nodes_explored es el número de combinaciones completas evaluadas; contadores de poda None.
 - Greedy: todos los contadores de nodos y podas son None.
-- Backtracking y B&B: nodes_explored cuenta cada entrada al procedimiento de búsqueda, incluida la raíz y los estados que se podan; si se detecta timeout antes de procesar un estado, no se cuenta. nodes_pruned cuenta los estados descartados por una condición de poda; nodes_pruned = pruned_feasibility + pruned_bound. Backtracking tendrá pruned_bound = 0. No sumar los pasos internos de Greedy a estos contadores, pero sí su tiempo al tiempo de B&B.
+- Backtracking y B&B: nodes_explored cuenta cada entrada al procedimiento de búsqueda, incluida la raíz y los estados que se podan; si se detecta timeout antes de procesar un estado, no se cuenta. nodes_pruned cuenta los estados descartados por una condición de poda; nodes_pruned = pruned_feasibility + pruned_bound. Backtracking tendrá pruned_bound = 0. No sumar los pasos de preprocesamiento ni de mejora de incumbente a estos contadores, pero sí su tiempo. pruned_bound incluye la dominancia en B&B.
 - Si la factibilidad inicial demuestra inviabilidad antes de la búsqueda, los contadores aplicables valen 0.
 
 ### 6.5 Funciones auxiliares acordadas
@@ -437,16 +448,18 @@ Tecnología propuesta: **Streamlit**, con Matplotlib para dibujar el campo y gr�
 
 ### Pantalla principal
 
-- Selector de catálogo de 20, 50, 100, 200 o 500 jugadores; los intermedios se generan con semilla 42. Carga de CSV personalizado desde la interfaz: posible ampliación; el cargador CSV está implementado.
+- Selector de catálogo de 20, 50, 100, 200 o 500 jugadores; los intermedios se generan con semilla 42. También se puede subir un CSV propio (UTF-8, hasta 2 MB y 2.000 jugadores; números hasta 10^12, nombres y clubes hasta 120 caracteres). No se escribe al repositorio ni se utiliza una API externa.
 - Presupuesto en M€ con paso 0,1; formación táctica y algoritmo.
 - Botón Optimizar: ejecutar solo al pulsarlo, no con cada modificación de un control.
 - Campo con los jugadores distribuidos en filas de acuerdo con su posición. Mostrar nombre, precio y puntos; no confundir la posición con una predicción de alineación real.
 - Métricas: puntos totales, coste, saldo, tiempo en ms y estado.
-- Tabla de jugadores seleccionados con su club.
+- Tabla de jugadores seleccionados con su club, exportación CSV, filtros de catálogo y diagnóstico de búsqueda. Branch and Bound es el método predeterminado.
+- Coste mínimo factible, aviso de presupuesto insuficiente y cota superior certificada cuando está disponible.
+- Exploración de las tres formaciones: identifica la mejor encontrada y solo la declara certificada si todas las demás están acotadas por su puntuación.
 
 ### Comparador
 
-Un botón separado ejecutará los métodos sobre la misma instancia. Por defecto usar un catálogo pequeño. Mostrar una tabla con método, estado, coste, puntos, tiempo y nodos/podas cuando proceda. Los métodos exactos tendrán un límite configurable (5 segundos por método en la demo); no bloquear indefinidamente la aplicación. Avisar antes de ejecutar una fuerza bruta grande u omitirla con indicación explícita de que no se ejecutó. No presentar esa omisión como un timeout medido.
+Un botón separado ejecutará los métodos sobre la misma instancia. Por defecto usar un catálogo pequeño. Mostrar una tabla con método, estado, coste, puntos, tiempo y nodos/podas cuando proceda. Los métodos exactos tendrán un límite configurable (5 segundos por método por defecto); no bloquear indefinidamente la aplicación. Avisar antes de ejecutar una fuerza bruta grande u omitirla con indicación explícita de que no se ejecutó. No presentar esa omisión como un timeout medido.
 
 Mostrar gráficas de puntuación y tiempo con los datos obtenidos. Una brecha respecto al óptimo solo se mostrará cuando un método exacto lo haya demostrado en esa misma instancia. Si no hay solución o hay timeout, ofrecer un mensaje comprensible y conservar la configuración. No almacenar una solución antigua como si fuera el resultado de una entrada distinta.
 
@@ -564,7 +577,7 @@ Añadir pruebas cruzadas en al menos 20 instancias pequeñas reproducibles: si l
 
 ## 10. Experimentos y análisis de eficiencia
 
-**Estudio realizado:** [informe y conclusiones](benchmarks/report.md), [CSV histórico](benchmarks/study.csv) y [metadatos](benchmarks/study.metadata.txt). El estudio usa cinco tamaños, tres semillas, tres repeticiones y un límite de 0,5 s por método; el protocolo original de 5 s sigue disponible. El CSV results.csv es la salida de nuevas ejecuciones locales.
+**Estudio histórico (v0.2, anterior a las cotas mejoradas):** [informe y conclusiones](benchmarks/report.md), [CSV histórico](benchmarks/study.csv) y [metadatos](benchmarks/study.metadata.txt). El estudio usa cinco tamaños, tres semillas, tres repeticiones y un límite de 0,5 s por método; el protocolo original de 5 s sigue disponible. El CSV results.csv es la salida de nuevas ejecuciones locales.
 
 El trabajo académico debe comparar resultados reales, no solo mostrar una interfaz.
 
@@ -576,7 +589,7 @@ El trabajo académico debe comparar resultados reales, no solo mostrar una inter
 4. Tres repeticiones por instancia y método, en la misma máquina, misma versión de Python y sin incluir carga de CSV ni dibujo. Alternar el orden de ejecución si es posible.
 5. Límite de tiempo inicial de 5 s por ejecución. Permitir ajustar en benchmarks, documentando el valor. No lanzar fuerza bruta si C(n,k) supera un umbral de 1.000.000 combinaciones; registrar skipped y no inventar tiempo.
 6. Guardar observaciones individuales, calcular medianas y separar resultados completados de timeouts. Para cada conjunto de pruebas, informar de proporción de instancias resueltas y de óptimos demostrados.
-7. Si se compara Backtracking con B&B, mantener el mismo orden de candidatos y las mismas podas de factibilidad. Explicar que B&B también usa una incumbente Greedy y que su coste está incluido.
+7. Backtracking y B&B comparten las podas de factibilidad; la implementación mejorada de B&B también cambia el orden de búsqueda, añade dominancia y mejora su incumbente. Los tiempos incluyen toda la preparación. No atribuir todas las diferencias únicamente a las cotas.
 8. Registrar sistema operativo, CPU, versión de Python, semilla, parámetros y commit usado.
 
 Si el conjunto completo es demasiado costoso, ejecutar primero tamaños pequeños y ampliar según disponibilidad. Documentar cualquier reducción del protocolo, sin inventar mediciones.

@@ -1,5 +1,5 @@
 """DFS exacto: poda de factibilidad y, para B&B, cotas certificadas."""
-from algorithms._bounds import SCALE, Interrupted, check, dual_candidates, suffix_tables
+from algorithms._bounds import SCALE, Interrupted, dual_candidates, improve_incumbent, suffix_tables
 from algorithms._runtime import Runtime
 from algorithms.greedy import solve as greedy
 from models import POSITIONS, Problem, Result
@@ -37,11 +37,18 @@ def search(problem: Problem, time_limit: float, use_bound: bool) -> Result:
 
     try:
         if use_bound:
+            # Cota rápida de respaldo, incluso si se interrumpe el preprocesamiento.
+            highest = dict.fromkeys(POSITIONS, 0)
+            for p in problem.players:
+                highest[p.position] = max(highest[p.position], p.points)
+            root_upper = sum(problem.quotas[pos] * highest[pos] for pos in POSITIONS)
             # Una solución inicial rápida y otra candidata basada en el presupuesto.
             incumbent = greedy(problem, run.remaining())
             if incumbent.players is not None:
                 offer(incumbent.players, incumbent.total_points)
             multipliers, chosen, root_upper = dual_candidates(problem, run, offer)
+            if root_upper > best_points:
+                improve_incumbent(problem, best, run, offer)
             # Si la relajación ya certifica la incumbente, no es necesario abrir ramas.
             if root_upper <= best_points:
                 explored = bounded = 1

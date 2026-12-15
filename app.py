@@ -40,11 +40,6 @@ def read_catalog(path: str, modified_ns: int) -> list[Player]:
 def generated_catalog(size: int, seed: int) -> list[Player]:
     return generate_players(size, seed)
 
-@st.cache_data
-def uploaded_catalog(content: bytes) -> list[Player]:
-    return load_players_bytes(content)
-
-
 def solve_method(problem: Problem, method: str, limit: float) -> Result | None:
     if method == "Fuerza bruta" and comb(len(problem.players), sum(problem.quotas.values())) > 1_000_000:
         return None  # Omisión explícita, no timeout.
@@ -245,7 +240,7 @@ def main() -> None:
         '<span class="brand-mark" aria-hidden="true"></span>Fantasy Optimizer</div>'
         '<span class="demo-label"><i aria-hidden="true"></i>Optimización real</span></div>'
         '<header class="optim-hero"><h1>Construye tu once<span>.</span></h1>'
-        '<p>Cuatro algoritmos · presupuesto real del modelo · resultados calculados.</p>'
+        '<p>Cuatro algoritmos · restricciones matemáticas · resultados calculados.</p>'
         '</header>'
     )
 
@@ -271,13 +266,13 @@ def main() -> None:
     try:
         if source is None:
             with st.expander("Importar catálogo personalizado", expanded=True):
-                st.caption("CSV UTF-8: id,name,position,club,price_units,points. Precio en décimas de millón; posiciones POR, DEF, MED, DEL.")
+                st.caption("CSV UTF-8: id,name,position,club,price_units,points. Precio en décimas de millón; posiciones POR, DEF, MED, DEL. Máximo 2 MB y 2.000 jugadores.")
                 upload = st.file_uploader("Selecciona un CSV", type=["csv"], key="custom_catalog")
                 if upload is None:
                     st.info("Sube un catálogo para empezar. Los datos no se guardan en el repositorio.")
                     st.stop()
                 content = upload.getvalue()
-                players = uploaded_catalog(content)
+                players = load_players_bytes(content)
                 version = sha256(content).hexdigest()
         elif isinstance(source, int):
             version = 42

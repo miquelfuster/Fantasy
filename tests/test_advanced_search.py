@@ -107,3 +107,15 @@ def test_bad_upper_bound_is_rejected():
     for value in (True, -1, 4, 6):
         with pytest.raises(ValueError):
             build_result(problem,"optimal",problem.players,0,upper_bound=value)
+
+
+def test_local_improvement_preserves_constraints():
+    from algorithms._bounds import improve_incumbent
+    players = [Player(1, "A", "POR", "C", 2, 1), Player(2, "B", "POR", "C", 3, 5),
+               Player(3, "C", "DEL", "C", 2, 1), Player(4, "D", "DEL", "C", 3, 6)]
+    problem = Problem(players, 6, {"POR":1,"DEF":0,"MED":0,"DEL":1})
+    offered = []
+    improve_incumbent(problem, [players[0], players[2]], Runtime(problem, 5),
+                      lambda team, points: offered.append((tuple(team), points)))
+    assert offered[-1][1] == 11
+    assert all(validate_solution(problem, t) for t, _ in offered)

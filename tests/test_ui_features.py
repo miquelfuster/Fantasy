@@ -55,3 +55,15 @@ def test_formations_and_stale_results():
     next(b for b in app.button if b.label == "Comparar formaciones").click().run(timeout=35)
     assert not app.exception
     assert len(app.session_state["formations"][1]) == 3
+
+
+def test_local_csv_errors_and_upload_limits(tmp_path):
+    from data_loader import load_players
+    broken = tmp_path / "broken.csv"
+    broken.write_text(HEADER + '1,"unclosed,POR,Club,1,1\\n', encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_players(broken)
+    for row in ("1,A,POR,C,1000000000001,1", "1,A,POR,C,1,1000000000001",
+                "1," + "A"*121 + ",POR,C,1,1"):
+        with pytest.raises(ValueError):
+            load_players_bytes((HEADER + row + "\n").encode())

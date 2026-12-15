@@ -12,8 +12,11 @@ EXPECTED_HEADER = ["id", "name", "position", "club", "price_units", "points"]
 
 def load_players(path: str | Path) -> list[Player]:
     """Lee un archivo CSV en UTF-8, valida sus filas y devuelve la lista de Player."""
-    with open(path, mode="r", encoding="utf-8-sig", newline="") as csv_file:
-        return parse_players(csv_file)
+    try:
+        with open(path, mode="r", encoding="utf-8-sig", newline="") as csv_file:
+            return parse_players(csv_file)
+    except (UnicodeError, csv.Error) as exc:
+        raise ValueError("CSV inválido: comprueba la codificación UTF-8 y las comillas.") from exc
 
 
 def parse_players(stream: TextIO) -> list[Player]:
@@ -92,4 +95,6 @@ def load_players_bytes(content: bytes) -> list[Player]:
         raise ValueError("El CSV debe contener al menos un jugador.")
     if len(players) > 2_000:
         raise ValueError("Se admiten hasta 2.000 jugadores en un catálogo personalizado.")
+    if any(max(p.id, p.price_units, p.points) > 10**12 or max(len(p.name), len(p.club)) > 120 for p in players):
+        raise ValueError("En un catálogo personalizado, los números deben ser como máximo 10^12 y los nombres y clubes, de hasta 120 caracteres.")
     return players

@@ -10,6 +10,7 @@ from models import FORMATIONS, Player, Problem, Result
 from math import comb
 from algorithms import brute_force, greedy, backtracking, branch_and_bound
 from data_loader import load_players
+from data.generate_players import generate_players
 
 SOLVERS = {
     "Greedy": greedy.solve,
@@ -21,12 +22,19 @@ ALGORITHMS = tuple(SOLVERS)
 DATA_DIR = Path(__file__).resolve().parent / "data"
 CATALOGS = {
     "Pequeño (20)": DATA_DIR / "demo_small.csv",
+    "Mediano (50)": 50,
+    "Grande (100)": 100,
+    "Avanzado (200)": 200,
     "Completo (500)": DATA_DIR / "players.csv",
 }
 
 @st.cache_data
 def read_catalog(path: str, modified_ns: int) -> list[Player]:
     return load_players(path)
+
+@st.cache_data
+def generated_catalog(size: int, seed: int) -> list[Player]:
+    return generate_players(size, seed)
 
 def solve_method(problem: Problem, method: str, limit: float) -> Result | None:
     if method == "Fuerza bruta" and comb(len(problem.players), sum(problem.quotas.values())) > 1_000_000:
@@ -248,10 +256,15 @@ def main() -> None:
             time_limit = st.number_input("Límite (s)", min_value=0.0, max_value=30.0, value=5.0, step=0.5)
 
     budget = round(Decimal(str(euros_millions)) * 10)
-    path = CATALOGS[catalog]
+    source = CATALOGS[catalog]
     try:
-        version = path.stat().st_mtime_ns
-        problem = Problem(read_catalog(str(path), version), budget, FORMATIONS[formation].copy())
+        if isinstance(source, int):
+            version = 42
+            players = generated_catalog(source, version)
+        else:
+            version = source.stat().st_mtime_ns
+            players = read_catalog(str(source), version)
+        problem = Problem(players, budget, FORMATIONS[formation].copy())
     except (ValueError, OSError) as exc:
         st.error(f"No se pudo cargar el catálogo: {exc}")
         st.stop()

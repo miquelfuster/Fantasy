@@ -437,7 +437,7 @@ Tecnología propuesta: **Streamlit**, con Matplotlib para dibujar el campo y gr�
 
 ### Pantalla principal
 
-- Selector de catálogo pequeño (20) o principal (500). Carga de CSV personalizado desde la interfaz: posible ampliación; el cargador CSV está implementado.
+- Selector de catálogo de 20, 50, 100, 200 o 500 jugadores; los intermedios se generan con semilla 42. Carga de CSV personalizado desde la interfaz: posible ampliación; el cargador CSV está implementado.
 - Presupuesto en M€ con paso 0,1; formación táctica y algoritmo.
 - Botón Optimizar: ejecutar solo al pulsarlo, no con cada modificación de un control.
 - Campo con los jugadores distribuidos en filas de acuerdo con su posición. Mostrar nombre, precio y puntos; no confundir la posición con una predicción de alineación real.

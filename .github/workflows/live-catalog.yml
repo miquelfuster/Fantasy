@@ -1,0 +1,39 @@
+name: Live Fantasy catalogue probe
+on:
+  pull_request:
+    branches: [main]
+    paths: ["fantasy/catalog.py", ".github/workflows/live-catalog.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check public endpoint, without publishing any player records
+        run: |
+          python - <<'PY'
+          from fantasy.catalog import fetch_catalog
+          from fantasy.optimizer import optimize, FORMATIONS
+          try:
+              c = fetch_catalog(cache=None)
+          except (ValueError, OSError) as exc:
+              print("LIVE_CATALOG_UNAVAILABLE:", str(exc))
+          else:
+              print("LIVE_CATALOG_OK", "players=", len(c.players), "clubs=", len({p.club for p in c.players}),
+                    "with_current_points=", sum(p.points is not None for p in c.players),
+                    "with_average=", sum(p.average is not None for p in c.players),
+                    "omitted=", c.omitted, "captured_at=", c.captured_at,
+                    "week=", c.week, "with_opponent=", sum(p.opponent is not None for p in c.players))
+              for objective in ("Histórico", "Estimación"):
+                  winner, certified, rows, seconds = optimize(c.players, 100_000_000, FORMATIONS, objective, limit=3)
+                  print("LIVE_OPTIMIZATION", objective, "feasible=", winner is not None,
+                        "certified=", certified, "seconds=", round(seconds, 3))
+              winner, certified, rows, seconds = optimize(c.players, 100_000_000, ("4-3-3",), "Estimación", method="Programación dinámica", limit=3)
+              print("LIVE_PARETO", "feasible=", winner is not None, "certified=", certified, "seconds=", round(seconds, 3))
+          PY

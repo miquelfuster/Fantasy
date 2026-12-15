@@ -13,3 +13,6 @@ credentials.json
 
 # Local browser test artifacts
 browser-check/
+
+# Instantáneas locales de datos Fantasy (no redistribuir)
+.fantasy-cache/

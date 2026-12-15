@@ -44,7 +44,7 @@ def test_exports_and_quality():
 
 
 def test_formations_and_stale_results():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app = AppTest.from_file(str(ROOT / "academic_app.py"), default_timeout=30).run()
     assert not app.exception
     next(b for b in app.button if b.label == "Optimizar").click().run()
     assert not app.exception

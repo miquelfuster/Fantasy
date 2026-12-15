@@ -7,7 +7,7 @@ El redondeo hacia abajo es exacto porque los puntos son enteros.
 """
 from models import POSITIONS
 
-SCALE = 1024
+SCALE = 10**9
 
 
 class Interrupted(Exception):
@@ -50,7 +50,7 @@ def dual_candidates(problem, run, offer):
     candidates = [(upper, 0)]
     # La elección con empate a menor coste tiene coste monótono respecto a m.
     # Limitamos las evaluaciones incluso con enteros de entrada muy grandes.
-    for _ in range(24):
+    for _ in range(48):
         if high - low <= 1:
             break
         mid = (low + high) // 2

@@ -1,5 +1,6 @@
 """Mochila agrupada exacta mediante fronteras no dominadas (coste, puntos)."""
 from algorithms._runtime import Runtime
+from algorithms.greedy import solve as greedy
 from algorithms._bounds import Interrupted, check
 from models import POSITIONS, Problem, Result
 
@@ -39,11 +40,24 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
     if upper==best_points:
         return finish("optimal")
     try:
+        # Una incumbente voraz barata protege la calidad en búsquedas truncadas.
+        incumbent=greedy(problem,min(run.remaining(),time_limit*0.15))
+        if incumbent.players is not None and incumbent.total_points>best_points:
+            best=incumbent.players
+            best_points=incumbent.total_points
+        if best_points==upper:
+            return finish("optimal")
+        active=[(pos,q) for pos,q in problem.quotas.items() if q]
+        cheapest={pos:tuple(sorted(groups[pos],key=lambda p:(p.price_units,p.id))[:q])
+                  for pos,q in active}
         combined={0:(0,())}
-        for pos,q in problem.quotas.items():
-            if not q:
-                continue
+        for stage,(pos,q) in enumerate(active):
             check(run)
+            rest=tuple(p for other,_ in active[stage+1:] for p in cheapest[other])
+            rest_cost=sum(p.price_units for p in rest)
+            rest_points=sum(p.points for p in rest)
+            reserved_cost=sum(p.price_units for other,_ in active if other!=pos for p in cheapest[other])
+            local_budget=problem.budget-reserved_cost
             dp=[{} for _ in range(q+1)]
             dp[0]={0:(0,())}
             for p in sorted(groups[pos],key=lambda p:p.id):
@@ -56,7 +70,7 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
                             check(run)
                         c=cost+p.price_units
                         v=points+p.points
-                        if c<=problem.budget and (c not in states or v>states[c][0]):
+                        if c<=local_budget and (c not in states or v>states[c][0]):
                             states[c]=(v,team+(p,))
                         if len(states)>MAX_STATES:
                             states=prune(states,run)
@@ -72,8 +86,11 @@ def solve(problem: Problem, time_limit: float = 5.0) -> Result:
                         check(run)
                     c=c1+c2
                     v=v1+v2
-                    if c<=problem.budget and (c not in new or v>new[c][0]):
+                    if c+rest_cost<=problem.budget and (c not in new or v>new[c][0]):
                         new[c]=(v,t1+t2)
+                        if v+rest_points>best_points:
+                            best_points=v+rest_points
+                            best=t1+t2+rest
                     if len(new)>MAX_STATES:
                         new=prune(new,run)
                         if len(new)>MAX_STATES:

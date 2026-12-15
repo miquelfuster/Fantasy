@@ -28,9 +28,12 @@ jobs:
               print("LIVE_CATALOG_OK", "players=", len(c.players), "clubs=", len({p.club for p in c.players}),
                     "with_current_points=", sum(p.points is not None for p in c.players),
                     "with_average=", sum(p.average is not None for p in c.players),
-                    "omitted=", c.omitted, "captured_at=", c.captured_at)
+                    "omitted=", c.omitted, "captured_at=", c.captured_at,
+                    "week=", c.week, "with_opponent=", sum(p.opponent is not None for p in c.players))
               for objective in ("Histórico", "Estimación"):
                   winner, certified, rows, seconds = optimize(c.players, 100_000_000, FORMATIONS, objective, limit=3)
                   print("LIVE_OPTIMIZATION", objective, "feasible=", winner is not None,
                         "certified=", certified, "seconds=", round(seconds, 3))
+              winner, certified, rows, seconds = optimize(c.players, 100_000_000, ("4-3-3",), "Estimación", method="Programación dinámica", limit=3)
+              print("LIVE_PARETO", "feasible=", winner is not None, "certified=", certified, "seconds=", round(seconds, 3))
           PY

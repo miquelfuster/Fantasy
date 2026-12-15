@@ -112,3 +112,23 @@ def test_new_app_demo():
     assert len(winner.players)==11 and winner.cost<=100_000_000 and len(rows)==7
     next(r for r in app.radio if r.label=="Navegación").set_value("Jugadores").run()
     assert not app.exception
+
+
+def test_calendar_matches_teams_and_absence():
+    payload=[{"id":1,"name":"A","positionId":1,"teamId":10,"marketValue":123,"points":1},
+             {"id":2,"name":"B","positionId":2,"teamId":20,"marketValue":456,"points":2}]
+    teams=[{"id":10,"name":"Local"},{"id":20,"name":"Visitante"}]
+    c=parse_catalog(payload,teams,calendar={"matches":[{"localId":10,"visitorId":20}]},week=17)
+    assert c.week==17 and c.players[0].opponent=="Visitante" and c.players[0].venue=="Casa"
+    assert c.players[1].opponent=="Local" and c.players[1].venue=="Fuera"
+    assert parse_catalog(payload,teams).players[0].opponent is None
+
+
+def test_five_method_comparator():
+    app=AppTest.from_file(str(ROOT/"app.py"),default_timeout=30).run()
+    next(r for r in app.radio if r.label=="Navegación").set_value("Análisis algorítmico").run()
+    next(r for r in app.radio if r.label=="Catálogo").set_value("Demostración sintética").run()
+    next(b for b in app.button if b.label=="Comparar cinco algoritmos").click().run(timeout=35)
+    assert not app.exception
+    values=app.session_state["five_methods"][1]
+    assert len(values)==5 and values["Branch and Bound"][0].score is not None

@@ -1,13 +1,17 @@
 name: Browser and scalability checks
 on:
-  push:
-    branches: ["feature/program-polish"]
+  pull_request:
+    branches: [main]
     paths:
       - ".github/workflows/program-check.yml"
       - "app.py"
       - "ui/**"
       - "algorithms/**"
       - "tests/browser_smoke.py"
+      - "data_loader.py"
+      - "models.py"
+      - "data/**"
+      - "requirements.txt"
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,7 +44,7 @@ jobs:
           python-version: "3.12"
       - name: Compare old and new implementations on the same runner
         run: |
-          git worktree add --detach /tmp/fantasy-baseline d152cf947d7202fc13a63395c05a40bf6cdde7f9
+          git worktree add --detach /tmp/fantasy-baseline fc96aaaa39d6a03564d31aebfa9023a655cf8c60
           (cd /tmp/fantasy-baseline && python -m benchmarks.run_benchmarks --sizes 20 80 200 500 --seeds 42 44 --repetitions 1 --time-limit 0.5 --output /tmp/baseline.csv)
           python -m benchmarks.run_benchmarks --sizes 20 80 200 500 --seeds 42 44 --repetitions 1 --time-limit 0.5 --output benchmarks/optimized.csv
           echo BEGIN_BASELINE_CSV

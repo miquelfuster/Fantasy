@@ -53,6 +53,11 @@ def main():
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
                     page.screenshot(path=str(OUT / f"comparison-{width}.png"), full_page=True)
                     if width == 1440:
+                        page.get_by_text("Analizar el efecto del presupuesto", exact=True).click()
+                        page.get_by_role("button", name="Analizar presupuestos", exact=True).click()
+                        page.get_by_role("heading", name="Puntuación obtenida por presupuesto").wait_for(timeout=30_000)
+                        assert page.get_by_test_id("stException").count() == 0
+                        page.screenshot(path=str(OUT / "budgets.png"), full_page=True)
                         page.get_by_role("tab", name="Explorar formaciones").click()
                         page.get_by_role("button", name="Comparar formaciones").click()
                         page.get_by_text("Mejor formación certificada:", exact=False).wait_for(timeout=30_000)

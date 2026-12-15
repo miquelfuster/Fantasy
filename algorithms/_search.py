@@ -22,6 +22,8 @@ def search(problem: Problem, time_limit: float, use_bound: bool) -> Result:
                 upper = best_points
             elif upper is not None and best is not None:
                 upper = max(best_points, upper)
+                if status == "timeout" and upper == best_points:
+                    status = "optimal"  # La cota ya demuestra optimalidad.
         else:
             upper = None
         return run.result(status, best, nodes_explored=explored,
@@ -30,9 +32,10 @@ def search(problem: Problem, time_limit: float, use_bound: bool) -> Result:
                           upper_bound=upper)
 
     status = run.precheck()
+    if run.feasible_team is not None:
+        offer(run.feasible_team, sum(p.points for p in run.feasible_team))
     if status:
         return finish(status)
-    offer(run.feasible_team, sum(p.points for p in run.feasible_team))
     quotas = tuple(problem.quotas[p] for p in POSITIONS)
 
     try:

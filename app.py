@@ -12,7 +12,8 @@ from math import comb
 from algorithms import brute_force, greedy, backtracking, branch_and_bound
 from data_loader import load_players, load_players_bytes
 from algorithms.common import minimum_cost_team
-from ui.analytics import squad_csv, comparison_csv, quality_gap, upper_score
+from ui.analytics import (squad_csv, comparison_csv, quality_gap, upper_score,
+                          analyze_comparison, budget_samples, budget_csv)
 from data.generate_players import generate_players
 
 SOLVERS = {
@@ -175,17 +176,12 @@ def render_chart(title: str, values: list[tuple[str, float, str]]) -> None:
     )
 
 
-def render_comparison(results: dict[str, Result | None]) -> None:
+def render_comparison(results: dict[str, Result | None], context: dict | None = None) -> None:
     rows, points, times = [], [], []
-    proven = {r.total_points for r in results.values()
-              if r and r.status == "optimal" and r.total_points is not None}
-    if len(proven) > 1:
-        st.error("Los métodos exactos discrepan: revisar la implementación.")
-    optimum = next(iter(proven)) if len(proven) == 1 else None
-    if optimum is not None and any(r and r.total_points is not None and r.total_points > optimum
-                                  for r in results.values()):
-        st.error("Una solución supera el supuesto óptimo: revisar los algoritmos.")
-        optimum = None
+    diagnosis = analyze_comparison(results)
+    optimum = diagnosis["optimum"]
+    if diagnosis["error"]:
+        st.error(diagnosis["error"])
 
     def count(value):
         return "—" if value is None else str(value)
@@ -227,9 +223,16 @@ def render_comparison(results: dict[str, Result | None]) -> None:
                 render_chart("Tiempo de cálculo", times)
     if optimum is not None:
         st.success(f"Óptimo demostrado: {optimum} puntos.")
-    else:
-        st.info("No se ha demostrado el óptimo en esta comparación.")
-    st.download_button("Descargar comparación (CSV)", comparison_csv(results), "comparacion.csv", "text/csv", key="export_comparison")
+    elif diagnosis["infeasible"]:
+        st.warning("Inviabilidad demostrada: no existe un equipo que cumpla las restricciones.")
+    elif not diagnosis["error"]:
+        lower, upper = diagnosis["lower"], diagnosis["upper"]
+        if lower is not None and upper is not None:
+            st.info(f"Intervalo certificado del óptimo: {lower}–{upper} puntos.")
+        else:
+            st.info("No se ha demostrado el óptimo en esta comparación.")
+    st.download_button("Descargar comparación (CSV)", comparison_csv(results, context),
+                       "comparacion.csv", "text/csv", key="export_comparison")
 
 
 def main() -> None:
@@ -362,9 +365,48 @@ def main() -> None:
                     )
         comparison = st.session_state.get("comparison")
         if comparison and comparison[0] == scenario:
-            render_comparison(comparison[1])
+            render_comparison(comparison[1], {"catalog": catalog, "catalog_version": version,
+                "budget_units": budget, "formation": formation, "time_limit_s": time_limit})
         else:
             st.info("Pulsa Comparar métodos para medir los cuatro algoritmos sobre la misma instancia.")
+
+        with st.expander("Analizar el efecto del presupuesto"):
+            st.caption("Cinco escenarios como máximo, misma formación y catálogo. Cada punto se calcula con Branch and Bound.")
+            start_field, end_field = st.columns(2)
+            with start_field:
+                lower_budget = st.number_input("Desde (M€)", min_value=0.0, max_value=1_000_000.0,
+                    value=0.0, step=0.1, key="budget_analysis_start")
+            with end_field:
+                upper_budget = st.number_input("Hasta (M€)", min_value=0.0, max_value=1_000_000.0,
+                    value=100.0, step=0.1, key="budget_analysis_end")
+            start = round(Decimal(str(lower_budget)) * 10)
+            end = round(Decimal(str(upper_budget)) * 10)
+            sweep_key = (*scenario, start, end)
+            if start > end:
+                st.warning("El presupuesto inicial no puede superar el final.")
+            elif st.button("Analizar presupuestos", type="primary"):
+                with st.spinner("Calculando escenarios de presupuesto…"):
+                    st.session_state["budget_analysis"] = (sweep_key, {
+                        amount: branch_and_bound.solve(Problem(players, amount, FORMATIONS[formation].copy()), time_limit)
+                        for amount in budget_samples(start, end)
+                    })
+            sweep = st.session_state.get("budget_analysis")
+            if sweep and sweep[0] == sweep_key:
+                results_by_budget = sweep[1]
+                st.dataframe([{"Presupuesto (M€)": amount / 10, "Estado": _RESULT_LABELS[r.status],
+                    "Puntos": r.total_points, "Cota superior": upper_score(r),
+                    "Coste (M€)": r.total_cost / 10 if r.total_cost is not None else None,
+                    "Tiempo (ms)": round(r.elapsed_seconds * 1000, 3)}
+                    for amount, r in results_by_budget.items()], hide_index=True, width="stretch")
+                points = [(euros(amount), r.total_points, f"{r.total_points} pts" +
+                          (" (óptimo)" if r.status == "optimal" else " (factible)"))
+                          for amount, r in results_by_budget.items() if r.total_points is not None]
+                if points:
+                    render_chart("Puntuación obtenida por presupuesto", points)
+                st.caption("Los presupuestos inviables o sin equipo encontrado no se representan como cero puntos. Las soluciones factibles no certificadas pueden no seguir una evolución monótona, aunque el óptimo sí lo hace.")
+                st.download_button("Descargar análisis de presupuesto (CSV)", budget_csv(results_by_budget, {
+                    "catalog": catalog, "catalog_version": version, "formation": formation,
+                    "time_limit_s": time_limit}), "presupuestos.csv", "text/csv", key="export_budgets")
 
     with formations_tab:
         st.caption("Compara las tres formaciones con Branch and Bound, el mismo catálogo y presupuesto.")
@@ -393,7 +435,8 @@ def main() -> None:
             else:
                 st.info("No se encontró ninguna alineación válida.")
             st.download_button("Descargar comparación de formaciones (CSV)",
-                               comparison_csv(results), "formaciones.csv", "text/csv", key="export_formations")
+                               comparison_csv(results, {"catalog": catalog, "catalog_version": version,
+                                   "budget_units": budget, "time_limit_s": time_limit}), "formaciones.csv", "text/csv", key="export_formations")
 
     with catalog_tab:
         st.caption(f"{len(players)} jugadores · " +

@@ -22,6 +22,12 @@ def summarize(path):
             optimum[key(row)] = score
     groups = defaultdict(list)
     for row in rows:
+        bound = row.get("upper_bound")
+        if bound not in (None, ""):
+            if row["total_points"] and int(row["total_points"]) > int(bound):
+                raise ValueError("Puntuación superior a su cota certificada.")
+            if key(row) in optimum and optimum[key(row)] > int(bound):
+                raise ValueError("Cota inferior al óptimo demostrado.")
         groups[(int(row["n"]), row["algorithm"])].append(row)
 
     lines = ["| n | Método | Estados | Mediana ms (terminados) | Brecha mediana % (óptimo conocido) |",

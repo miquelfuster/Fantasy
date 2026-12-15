@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: programa funcional (v0.3).** Cuatro algoritmos, cotas certificadas, comparación de formaciones y catálogos personalizados. Los CSV incluidos son sintéticos. Los experimentos de v0.2 se conservan como histórico. La comparación reproducible entre ambas versiones está en [benchmarks](benchmarks/optimized.csv).
+> **Estado: programa funcional (v0.4).** Cuatro algoritmos, cotas certificadas, comparación de formaciones y catálogos personalizados. Los CSV incluidos son sintéticos. Los experimentos de v0.2 se conservan como histórico. La comparación reproducible entre ambas versiones está en [benchmarks](benchmarks/optimized.csv).
 
 ## Índice
 
@@ -155,7 +155,7 @@ Una versión ingenua que selecciona a cualquiera que quepa en el presupuesto pue
 
 La comprobación mantiene el invariante de que existe una extensión factible entre los candidatos restantes. Si incluir al jugador no admite extensión, cualquier extensión factible que existiera antes necesariamente lo excluye. Así Greedy encuentra una plantilla factible cuando existe y termina sin interrupciones, pero **no garantiza maximizar los puntos**.
 
-Para implementar esta comprobación en O(n) por candidato, precalcular listas ordenadas por precio para cada posición y un mapa del índice de cada jugador en el orden Greedy; al recorrerlas, ignorar índices ya procesados. No ordenar todo de nuevo en cada iteración.
+La comprobación de completitud consulta una tabla de coste mínimo por sufijo, posición y cuota. Precalcularla cuesta O(nk), donde k es el tamaño de la plantilla; cada candidato se evalúa en O(1) al haber cuatro posiciones. Se conserva exactamente el criterio de selección por ratio.
 
 Un Greedy que termina con equipo devolverá feasible, no optimal, aunque por casualidad coincida con el resultado exacto.
 
@@ -243,11 +243,11 @@ Sea n el número de candidatos y k la suma de cuotas. El análisis corresponde a
 | Método | Tiempo, cota superior de peor caso | Espacio auxiliar | Garantía si termina |
 | --- | --- | --- | --- |
 | Fuerza bruta | O(k · C(n,k) + n log n) | O(n+k) | Óptimo |
-| Greedy con completitud | O(n² + n log n) | O(n) | Factible, no necesariamente óptimo |
+| Greedy con completitud | O(nk + n log n) | O(nk+n) | Factible, no necesariamente óptimo |
 | Backtracking | O(k · 2^n + nk + n log n) | O(nk+n) | Óptimo |
-| Branch and Bound | O((k+L) · 2^n + Lnk + n² + n log n), con operaciones aritméticas de coste unitario | O(Lnk + nk + D) | Óptimo |
+| Branch and Bound | O((k+L) · 2^n + Lnk + n log n), con operaciones aritméticas de coste unitario | O(Lnk + nk + D) | Óptimo |
 
-Las cotas incluyen las tablas de sufijos, la inicialización Greedy O(n²) y las mejoras locales de número acotado de iteraciones. El orden de candidatos de B&B usa los valores ajustados por el multiplicador elegido. Para k y L fijos, y con el límite fijo del mapa de dominancia, el espacio auxiliar crece linealmente con n. El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
+Las cotas incluyen las tablas de sufijos, la inicialización Greedy O(nk + n log n) y las mejoras locales de número acotado de iteraciones. El orden de candidatos de B&B usa los valores ajustados por el multiplicador elegido. Para k y L fijos, y con el límite fijo del mapa de dominancia, el espacio auxiliar crece linealmente con n. El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
 
 ## 5. Datos y generación de escenarios
 
@@ -461,7 +461,7 @@ Tecnología propuesta: **Streamlit**, con Matplotlib para dibujar el campo y gr�
 
 Un botón separado ejecutará los métodos sobre la misma instancia. Por defecto usar un catálogo pequeño. Mostrar una tabla con método, estado, coste, puntos, tiempo y nodos/podas cuando proceda. Los métodos exactos tendrán un límite configurable (5 segundos por método por defecto); no bloquear indefinidamente la aplicación. Avisar antes de ejecutar una fuerza bruta grande u omitirla con indicación explícita de que no se ejecutó. No presentar esa omisión como un timeout medido.
 
-Mostrar gráficas de puntuación y tiempo con los datos obtenidos. Una brecha respecto al óptimo solo se mostrará cuando un método exacto lo haya demostrado en esa misma instancia. Si no hay solución o hay timeout, ofrecer un mensaje comprensible y conservar la configuración. No almacenar una solución antigua como si fuera el resultado de una entrada distinta.
+Mostrar gráficas de puntuación y tiempo con los datos obtenidos. La sección de análisis de presupuesto ejecuta hasta cinco instancias con la misma formación y catálogo, mostrando estados, puntuaciones y cotas. Las exportaciones de comparaciones incluyen el contexto del escenario para poder interpretarlas posteriormente. Una brecha respecto al óptimo solo se mostrará cuando un método exacto lo haya demostrado en esa misma instancia. Si no hay solución o hay timeout, ofrecer un mensaje comprensible y conservar la configuración. No almacenar una solución antigua como si fuera el resultado de una entrada distinta.
 
 ## 8. Instalación y ejecución
 
@@ -577,7 +577,7 @@ Añadir pruebas cruzadas en al menos 20 instancias pequeñas reproducibles: si l
 
 ## 10. Experimentos y análisis de eficiencia
 
-**Verificación v0.3:** [resultados anteriores](benchmarks/baseline-v02.csv) y [resultados optimizados](benchmarks/optimized.csv), [metadatos](benchmarks/optimized.metadata.txt). Ambos se ejecutaron en el mismo runner, con idénticos escenarios (20, 80, 200 y 500 jugadores, dos semillas, tres presupuestos y límite de 0,5 s). Cada versión tiene 96 registros, incluidos los casos de fuerza bruta omitidos. Branch and Bound en v0.3 certificó el óptimo en los 24 escenarios; para 500 jugadores, la mediana de ejecución fue de 10,530 ms. Los tiempos dependen de la máquina y de los datos. El registro corresponde al código `ddd5991`.
+**Verificación histórica v0.3 (antes de acelerar Greedy):** [resultados anteriores](benchmarks/baseline-v02.csv) y [resultados optimizados](benchmarks/optimized.csv), [metadatos](benchmarks/optimized.metadata.txt). Ambos se ejecutaron en el mismo runner, con idénticos escenarios (20, 80, 200 y 500 jugadores, dos semillas, tres presupuestos y límite de 0,5 s). Cada versión tiene 96 registros, incluidos los casos de fuerza bruta omitidos. Branch and Bound en v0.3 certificó el óptimo en los 24 escenarios; para 500 jugadores, la mediana de ejecución fue de 10,530 ms. Los tiempos dependen de la máquina y de los datos. El registro corresponde al código `ddd5991`.
 
 
 **Estudio histórico (v0.2, anterior a las cotas mejoradas):** [informe y conclusiones](benchmarks/report.md), [CSV histórico](benchmarks/study.csv) y [metadatos](benchmarks/study.metadata.txt). El estudio usa cinco tamaños, tres semillas, tres repeticiones y un límite de 0,5 s por método; el protocolo original de 5 s sigue disponible. El CSV results.csv es la salida de nuevas ejecuciones locales.

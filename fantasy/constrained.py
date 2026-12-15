@@ -17,7 +17,7 @@ class SearchLimit(Exception):
 
 
 def solve_retention(players, budget, formations, objective, locked, excluded,
-                    retained_ids, min_retained, limit):
+                    retained_ids, min_retained, limit, seeds=()):
     start=perf_counter()
     deadline=start+limit
     byid={p.id:p for p in players}
@@ -61,6 +61,14 @@ def solve_retention(players, budget, formations, objective, locked, excluded,
             if cost<=budget:
                 value=sum(score(p,objective) for p in team)
                 if best is None or (value,-cost)>(best[0],-best[1]):
+                    best=(value,cost,team)
+        # Keep any better compliant incumbent found in the initial search.
+        for seed in seeds:
+            if seed.formation==formation and seed.players and sum(p.id in retained_ids for p in seed.players)>=min_retained:
+                team=seed.players
+                cost=sum(p.price for p in team)
+                value=sum(score(p,objective) for p in team)
+                if cost<=budget and (best is None or (value,-cost)>(best[0],-best[1])):
                     best=(value,cost,team)
         if best is None:
             rows.append(Lineup(formation,"infeasible",(),None,None,None,0))

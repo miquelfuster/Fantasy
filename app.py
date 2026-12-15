@@ -368,6 +368,7 @@ def squad_settings(players,objective):
                 if saved is None:
                     st.info("Todavía no hay una copia guardada.")
                 else:
+                    st.session_state["squad_missing"]=[]
                     st.session_state["squad_ids"]=list(saved.ids)
                     st.session_state["_squad_ids"]=list(saved.ids)
                     st.session_state["squad_cash"]=saved.cash/1_000_000
@@ -378,6 +379,7 @@ def squad_settings(players,objective):
         if upload is not None and st.button("Cargar plantilla"):
             try:
                 saved=decode_squad(upload.getvalue())
+                st.session_state["squad_missing"]=[]
                 st.session_state["squad_ids"]=list(saved.ids)
                 st.session_state["_squad_ids"]=list(saved.ids)
                 st.session_state["squad_cash"]=saved.cash/1_000_000
@@ -411,7 +413,7 @@ def squad_settings(players,objective):
                 write_squad(ids,cash)
         except (OSError,ValueError) as exc:
             st.warning("No se pudo guardar la plantilla local: "+str(exc))
-    st.download_button("Descargar mi plantilla (JSON)",encode_squad(ids,cash),"mi-plantilla.json","application/json")
+    st.download_button("Descargar mi plantilla (JSON)",encode_squad([*ids,*sorted(missing)],cash),"mi-plantilla.json","application/json")
     b.metric("Jugadores actuales",len(current))
     c.metric("Valor de la plantilla",euros(sum(p.price for p in current)))
     mode=st.selectbox("Qué quieres hacer",("Optimizar con fichajes y ventas","Completar sin vender","Solo elegir el once actual"),
@@ -522,10 +524,11 @@ def main():
         with st.expander("Filtros y restricciones"):
             clubs=st.multiselect("Equipos considerados",sorted({p.club for p in players}),key="opt_clubs_"+page+identity)
             healthy=st.checkbox("Solo estado OK según la fuente",value=False,key="healthy_"+page)
+            statuses=st.multiselect("Estados que quieres excluir",sorted({p.status for p in players}),key="statuses_"+page+identity)
             current_ids={p.id for p in current}
             available=tuple(p for p in players if
                             (keep_all and p.id in current_ids) or
-                            ((not clubs or p.club in clubs) and (not healthy or p.status.casefold()=="ok")))
+                            ((not clubs or p.club in clubs) and (not healthy or p.status.casefold()=="ok") and p.status not in statuses))
             available=tuple(p for p in available if p.id not in settings["reserves"])
             if transfer:
                 st.caption("Los filtros limitan los candidatos del once final; los jugadores de tu plantilla que queden fuera podrán venderse. En Completar sin vender se mantienen todos los actuales.")
@@ -566,6 +569,38 @@ def main():
     saved=st.session_state.get("v2_result")
     if saved and saved[0]==scenario:
         show_lineup(saved[1],objective,budget,saved[2])
+        if transfer and saved[1][0] is not None:
+            winner=saved[1][0]
+            current_ids={p.id for p in current}
+            options={p.id:p for p in winner.players if p.id not in current_ids and p.id not in locked}
+            if options:
+                with st.expander("Plan B: si un fichaje no está disponible"):
+                    unavailable=st.selectbox("Fichaje que no puedes realizar",list(options),
+                                             format_func=lambda i:label(options[i]),key="plan_b_"+str(winner.score)+str(tuple(options)))
+                    alt_key=(scenario,unavailable)
+                    if st.button("Calcular alternativa"):
+                        with st.spinner("Buscando alternativa…"):
+                            alternative=optimize_transfers(available,current,cash,formations,objective,
+                                locked,tuple(set(excluded)|{unavailable}),method,limit,keep_all,
+                                **{**settings,"buy_prices":{i:v for i,v in settings["buy_prices"].items() if i in {p.id for p in available}}})
+                            st.session_state["alternative"]=(alt_key,alternative)
+                    alt=st.session_state.get("alternative")
+                    if alt and alt[0]==alt_key:
+                        other,proven,_,elapsed=alt[1]
+                        if other is None:
+                            st.warning("No se encontró una alternativa factible con estas restricciones.")
+                        else:
+                            plan=build_transfer_plan(current,other.players,cash,**settings)
+                            a,b,c=st.columns(3)
+                            a.metric("Puntos alternativos",points(other.score))
+                            b.metric("Diferencia",f"{(other.score-winner.score)/100:+.2f} pts")
+                            c.metric("Saldo final",euros(plan.cash_after))
+                            st.caption("Óptimo certificado" if proven else "Mejor alternativa encontrada, sin garantía de optimalidad")
+                            st.dataframe([{"Acción":action,"Jugador":p.name,"Club":p.club,
+                                "Precio (€)":prices.get(p.id,p.price)}
+                                for action,group,prices in (("Vender",plan.sold,settings["sale_prices"]),("Comprar",plan.bought,settings["buy_prices"]))
+                                for p in group],hide_index=True,width="stretch")
+                            pitch(other,objective,"Once alternativo")
 
 
 if __name__=="__main__":

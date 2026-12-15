@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: MVP implementado (v0.2, pendiente de verificación final).** La interfaz, los catálogos, los cuatro algoritmos y el ejecutor de experimentos están disponibles. Los jugadores, equipos, precios y puntos son sintéticos. Los resultados solo se consideran demostrados si el método exacto finaliza; los experimentos deben ejecutarse y revisarse antes de redactar conclusiones. Las decisiones de alcance pueden modificarse por acuerdo del grupo.
+> **Estado: MVP funcional (v0.2).** Los cuatro algoritmos, la interfaz y los catálogos están integrados. GitHub Actions verificó 171 pruebas y un estudio de 540 registros. Consulta [resultados y metodología](benchmarks/report.md). Los datos son sintéticos y los resultados exactos solo se certifican si la búsqueda termina.
 
 ## Índice
 
@@ -564,6 +564,8 @@ Añadir pruebas cruzadas en al menos 20 instancias pequeñas reproducibles: si l
 
 ## 10. Experimentos y análisis de eficiencia
 
+**Estudio realizado:** [informe y conclusiones](benchmarks/report.md), [CSV histórico](benchmarks/study.csv) y [metadatos](benchmarks/study.metadata.txt). El estudio usa cinco tamaños, tres semillas, tres repeticiones y un límite de 0,5 s por método; el protocolo original de 5 s sigue disponible. El CSV results.csv es la salida de nuevas ejecuciones locales.
+
 El trabajo académico debe comparar resultados reales, no solo mostrar una interfaz.
 
 ### Protocolo
@@ -627,23 +629,23 @@ Si B tiene demasiado trabajo, dividirlo: A puede implementar fuerza bruta y C Gr
 - [x] Definir reglas, contratos, plan de pruebas y arquitectura inicial.
 - [x] Publicar README en el repositorio.
 - [ ] Invitar al equipo, acordar responsables y crear issues.
-- [ ] Implementar y revisar models.py, common.py y validaciones.
-- [ ] Crear .gitignore y requirements.txt.
+- [x] Implementar y revisar models.py, common.py y validaciones.
+- [x] Crear .gitignore y requirements.txt.
 
 ### Fase 1 — Desarrollo en paralelo
 
-- [ ] A: prototipo de interfaz, usando resultados de prueba claramente etiquetados mientras el núcleo esté pendiente.
-- [ ] B: fuerza bruta y Greedy, después Backtracking y B&B.
-- [ ] C: cargar CSV, generar escenarios y crear tests independientes.
-- [ ] Revisar que todos usan las mismas firmas antes de integrar.
+- [x] A: prototipo de interfaz, usando resultados de prueba claramente etiquetados mientras el núcleo esté pendiente.
+- [x] B: fuerza bruta y Greedy, después Backtracking y B&B.
+- [x] C: cargar CSV, generar escenarios y crear tests independientes.
+- [x] Revisar que todos usan las mismas firmas antes de integrar.
 
 ### Fase 2 — Integración
 
-- [ ] Comparar los algoritmos en el caso manual A y B.
-- [ ] Ejecutar pruebas cruzadas en casos aleatorios pequeños.
-- [ ] Conectar la interfaz al núcleo real y retirar resultados de prueba.
-- [ ] Ejecutar benchmarks y guardar resultados reproducibles.
-- [ ] Probar desde una copia limpia del repositorio.
+- [x] Comparar los algoritmos en el caso manual A y B.
+- [x] Ejecutar pruebas cruzadas en casos aleatorios pequeños.
+- [x] Conectar la interfaz al núcleo real y retirar resultados de prueba.
+- [x] Ejecutar benchmarks y guardar resultados reproducibles.
+- [x] Probar desde una copia limpia del repositorio.
 
 ### Fase 3 — Entrega
 
@@ -719,7 +721,7 @@ Otro integrante revisará los cambios y las pruebas antes de fusionar. Después 
 | Documento explicativo | 1–3 páginas: proyecto, algoritmos, justificación y eficiencia |
 | Presentación oral | Máximo 5 minutos + 5 minutos de preguntas |
 
-La memoria no es este README: se preparará una versión breve y académica con resultados reales. Propuesta de 3 páginas: problema y formulación; algoritmos y justificación; resultados, complejidad, conclusiones y limitaciones.
+La memoria no es este README: consulta [la memoria académica en Markdown](docs/memoria.md) y [el guion de la presentación](docs/presentacion.md). Completar los nombres del equipo y revisar los entregables antes de entregar.
 
 ### Guion propuesto de 5 minutos
 
@@ -741,15 +743,15 @@ Referencias académicas de partida (consultar en el material de la asignatura, n
 El proyecto estará listo cuando:
 
 - [ ] Una persona externa pueda clonar el repositorio, instalar dependencias y lanzar la app siguiendo el README.
-- [ ] Los cuatro algoritmos sean implementaciones propias y compartan contrato.
-- [ ] Toda plantilla devuelta cumpla cuotas, unicidad y presupuesto.
-- [ ] Los métodos exactos coincidan en los casos pequeños y Greedy muestre al menos un contraejemplo.
-- [ ] Los límites temporales se respeten de forma cooperativa y los estados sean honestos.
-- [ ] Las pruebas automatizadas pasen desde una copia limpia.
+- [x] Los cuatro algoritmos sean implementaciones propias y compartan contrato.
+- [x] Toda plantilla devuelta cumpla cuotas, unicidad y presupuesto.
+- [x] Los métodos exactos coincidan en los casos pequeños y Greedy muestre al menos un contraejemplo.
+- [x] Los límites temporales se respeten de forma cooperativa y los estados sean honestos.
+- [x] Las pruebas automatizadas pasen desde una copia limpia.
 - [ ] La interfaz muestre correctamente el equipo y las métricas.
-- [ ] Los experimentos sean reproducibles y estén registrados sin cifras inventadas.
+- [x] Los experimentos sean reproducibles y estén registrados sin cifras inventadas.
 - [ ] La memoria de 1–3 páginas y el ZIP estén listos y el grupo pueda defender el trabajo en 5 minutos.
 - [ ] Todos los integrantes hayan revisado y comprendido el código, las decisiones y las conclusiones.
 
-**Siguiente paso del equipo:** ejecutar y revisar las pruebas y benchmarks, comprobar la aplicación localmente y preparar la memoria y defensa con resultados reales.
+**Siguiente paso del equipo:** revisar los resultados, comprobar la aplicación visualmente en los ordenadores del grupo, completar la autoría de los documentos y ensayar la defensa.
 

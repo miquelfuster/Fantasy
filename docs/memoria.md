@@ -1,4 +1,4 @@
-# Fantasy Optimizer · Borrador de memoria académica
+# Fantasy Optimizer · Memoria académica
 
 **EDA II — Ingeniería Matemática, UAX · 2026/27**  
 Autores: completar por el grupo.
@@ -26,4 +26,15 @@ El protocolo compara métodos sobre las mismas instancias, presupuestos y semill
 
 Caso manual verificable: presupuesto 8, un portero y un delantero. Greedy logra 15 puntos frente al óptimo de 16 (6,25 % de brecha). Este resultado se deriva de las cuatro combinaciones del caso A del README; no es una medición de rendimiento.
 
-**Pendiente antes de entregar:** ejecutar el protocolo, insertar una tabla y gráfica con resultados reales, explicar las diferencias observadas, registrar equipo y versión de Python, completar autores y exportar la memoria final de 1–3 páginas. No presentar este borrador como memoria definitiva.
+Estudio realizado en GitHub Actions: cinco tamaños de 20 a 200, tres semillas (42–44), tres presupuestos y tres repeticiones por instancia, con límite de 0,5 s. Se registraron 540 filas (432 ejecuciones y 108 omisiones). 171 pruebas automatizadas pasaron.
+
+| Método | n=20: mediana ms | n=40: estado | n=40: mediana ms |
+| --- | ---: | --- | ---: |
+| Fuerza bruta | 220,827 | 27 omitidas | N/D |
+| Greedy | 0,125 | 27 factibles | 0,231 |
+| Backtracking | 2,877 | 18 óptimas, 9 timeouts | 55,387 |
+| Branch and Bound | 1,467 | 27 óptimas | 47,364 |
+
+Con 80 y 120 candidatos B&B aún certificó 9 y 6 óptimos, respectivamente; con 200 ningún método exacto ejecutado terminó dentro del límite. Greedy fue rápido y factible en los 135 ensayos, pero en algunas instancias obtuvo una puntuación muy inferior al óptimo. La mejora observada depende del presupuesto, la distribución de los datos y la cota. Los tiempos son medianas de ejecuciones terminadas, no de timeouts. El límite de 0,5 s es una decisión experimental distinta del protocolo de 5 s; no permite afirmar que las instancias grandes sean irresolubles.
+
+Fuente: [resultados originales y metadatos](../benchmarks/report.md); código medido `757f1e6`, Python 3.12.16, Linux x86_64. Completar nombres de los autores antes de entregar.

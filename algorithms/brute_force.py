@@ -1,0 +1,1 @@
+"""Búsqueda exhaustiva de referencia."""

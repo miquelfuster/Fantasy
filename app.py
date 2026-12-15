@@ -7,11 +7,41 @@ from pathlib import Path
 import streamlit as st
 
 from models import FORMATIONS, Player, Problem, Result
-from ui.demo import ALGORITHMS, CATALOGS, demo_result
+from math import comb
+from algorithms import brute_force, greedy, backtracking, branch_and_bound
+from data_loader import load_players
+from data.generate_players import generate_players
+
+SOLVERS = {
+    "Greedy": greedy.solve,
+    "Fuerza bruta": brute_force.solve,
+    "Backtracking": backtracking.solve,
+    "Branch and Bound": branch_and_bound.solve,
+}
+ALGORITHMS = tuple(SOLVERS)
+DATA_DIR = Path(__file__).resolve().parent / "data"
+CATALOGS = {
+    "Pequeño (20)": DATA_DIR / "demo_small.csv",
+    "Mediano (50)": 50,
+    "Grande (100)": 100,
+    "Avanzado (200)": 200,
+    "Completo (500)": DATA_DIR / "players.csv",
+}
+
+@st.cache_data
+def read_catalog(path: str, modified_ns: int) -> list[Player]:
+    return load_players(path)
+
+@st.cache_data
+def generated_catalog(size: int, seed: int) -> list[Player]:
+    return generate_players(size, seed)
+
+def solve_method(problem: Problem, method: str, limit: float) -> Result | None:
+    if method == "Fuerza bruta" and comb(len(problem.players), sum(problem.quotas.values())) > 1_000_000:
+        return None  # Omisión explícita, no timeout.
+    return SOLVERS[method](problem, limit)
 
 _STYLE = Path(__file__).with_name("ui") / "styles.css"
-_DEFAULT_CATALOG = next(iter(CATALOGS))
-_DEFAULT_SELECTION = (_DEFAULT_CATALOG, 1000, "4-3-3", "Greedy")
 _RESULT_LABELS = {
     "feasible": "Factible",
     "optimal": "Óptimo",
@@ -50,7 +80,7 @@ def pitch_player(player: Player) -> str:
 
 
 def render_pitch(
-    formation: str, method: str, result: Result | None, preview: bool
+    formation: str, method: str, result: Result | None
 ) -> None:
     players = result.players if result and result.players else []
     rows = []
@@ -64,7 +94,7 @@ def render_pitch(
             )
         rows.append(f'<ul class="pitch-row" aria-label="{title}">{cards}</ul>')
 
-    label = "Vista de ejemplo" if preview else escape(method)
+    label = escape(method)
     st.html(
         f'<section class="optim-panel pitch-panel" aria-label="Campo táctico">'
         f'<header class="panel-top"><div><h2>Campo táctico</h2>'
@@ -84,14 +114,14 @@ def render_summary(problem: Problem, result: Result | None) -> None:
             ("Puntuación", f"{result.total_points} pts"),
             ("Coste total", euros(result.total_cost)),
             ("Presupuesto restante", euros(problem.budget - result.total_cost)),
-            ("Tiempo simulado", milliseconds(result.elapsed_seconds)),
+            ("Tiempo de cálculo", milliseconds(result.elapsed_seconds)),
         )
     else:
         metrics = (
             ("Puntuación", "—"),
             ("Coste total", "—"),
             ("Presupuesto restante", "—"),
-            ("Tiempo simulado", "—"),
+            ("Tiempo de cálculo", milliseconds(result.elapsed_seconds) if result else "—"),
         )
 
     tiles = "".join(
@@ -142,35 +172,58 @@ def render_chart(title: str, values: list[tuple[str, float, str]]) -> None:
 
 
 def render_comparison(results: dict[str, Result | None]) -> None:
-    rows = []
-    points = []
-    times = []
+    rows, points, times = [], [], []
+    proven = {r.total_points for r in results.values()
+              if r and r.status == "optimal" and r.total_points is not None}
+    if len(proven) > 1:
+        st.error("Los métodos exactos discrepan: revisar la implementación.")
+    optimum = next(iter(proven)) if len(proven) == 1 else None
+    if optimum is not None and any(r and r.total_points is not None and r.total_points > optimum
+                                  for r in results.values()):
+        st.error("Una solución supera el supuesto óptimo: revisar los algoritmos.")
+        optimum = None
+
+    def count(value):
+        return "—" if value is None else str(value)
+
     for method, result in results.items():
-        status = _RESULT_LABELS[result.status] if result else "Ejemplo fuera de presupuesto"
-        row = f'<tr><th scope="row">{escape(method)}</th><td>{status}</td>'
-        time = milliseconds(result.elapsed_seconds) if result else "—"
-        if result and result.total_cost is not None and result.total_points is not None:
-            cost = euros(result.total_cost)
-            row += f"<td>{result.total_points}</td><td>{cost}</td><td>{time}</td>"
-            points.append((method, result.total_points, f"{result.total_points} pts"))
+        status = _RESULT_LABELS[result.status] if result else "Omitido (demasiadas combinaciones)"
+        cost = score = time = gap = nodes = prunes = bound = "—"
+        if result:
+            time = milliseconds(result.elapsed_seconds)
             times.append((method, result.elapsed_seconds, time))
-        else:
-            row += f"<td>—</td><td>—</td><td>{time}</td>"
-        rows.append(row + "</tr>")
+            nodes = count(result.nodes_explored)
+            prunes = count(result.nodes_pruned)
+            bound = count(result.pruned_bound)
+            if result.total_cost is not None and result.total_points is not None:
+                cost = euros(result.total_cost)
+                score = str(result.total_points)
+                points.append((method, result.total_points, f"{score} pts"))
+                if optimum is not None:
+                    gap = f"{100 * (optimum - result.total_points) / optimum:.2f}%" if optimum else "0,00%"
+        rows.append(f'<tr><th scope="row">{escape(method)}</th><td>{status}</td>'
+                    f'<td>{score}</td><td>{cost}</td><td>{time}</td><td>{nodes}</td>'
+                    f'<td>{prunes}</td><td>{bound}</td><td>{gap}</td></tr>')
     st.html(
-        '<div class="optim-panel table-wrap">'
-        '<table class="optim-table" aria-label="Comparación de ejemplos"><thead>'
-        '<tr><th>Método</th><th>Estado</th><th>Puntos</th><th>Coste</th>'
-        '<th>Tiempo simulado</th></tr></thead><tbody>'
-        + "".join(rows)
-        + "</tbody></table></div>"
+        '<div class="optim-panel table-wrap"><table class="optim-table" aria-label="Comparación">'
+        '<thead><tr><th>Método</th><th>Estado</th><th>Puntos</th><th>Coste</th>'
+        '<th>Tiempo</th><th>Nodos</th><th>Podas</th><th>Por cota</th><th>Brecha</th></tr></thead><tbody>'
+        + "".join(rows) + "</tbody></table></div>"
     )
-    if points:
+    st.caption("Los nodos de fuerza bruta son combinaciones; no son directamente comparables con los nodos DFS. "
+               "Los tiempos incluyen ejecuciones interrumpidas; un timeout no demuestra optimalidad.")
+    if points or times:
         scores, timing = st.columns(2, gap="medium")
         with scores:
-            render_chart("Puntuación de ejemplo", points)
+            if points:
+                render_chart("Puntuación obtenida", points)
         with timing:
-            render_chart("Tiempo simulado", times)
+            if times:
+                render_chart("Tiempo de cálculo", times)
+    if optimum is not None:
+        st.success(f"Óptimo demostrado: {optimum} puntos.")
+    else:
+        st.info("No se ha demostrado el óptimo en esta comparación.")
 
 
 def main() -> None:
@@ -179,15 +232,15 @@ def main() -> None:
     st.html(
         '<div class="optim-brand"><div class="brand-name">'
         '<span class="brand-mark" aria-hidden="true"></span>Fantasy Optimizer</div>'
-        '<span class="demo-label"><i aria-hidden="true"></i>Modo demo</span></div>'
+        '<span class="demo-label"><i aria-hidden="true"></i>Optimización real</span></div>'
         '<header class="optim-hero"><h1>Construye tu once<span>.</span></h1>'
-        '<p>Jugadores ficticios, alineaciones predefinidas y tiempos simulados.</p>'
+        '<p>Jugadores sintéticos · cuatro algoritmos · resultados calculados.</p>'
         '</header>'
     )
 
     with st.container(key="scenario"):
-        catalog_field, budget_field, formation_field, method_field = st.columns(
-            [1.45, 1, 0.82, 1.15], gap="medium"
+        catalog_field, budget_field, formation_field, method_field, limit_field = st.columns(
+            [1.45, 1, 0.82, 1.15, 1], gap="medium"
         )
         with catalog_field:
             catalog = st.selectbox("Catálogo", tuple(CATALOGS))
@@ -199,75 +252,78 @@ def main() -> None:
             formation = st.selectbox("Formación", tuple(FORMATIONS))
         with method_field:
             method = st.selectbox("Algoritmo", ALGORITHMS)
+        with limit_field:
+            time_limit = st.number_input("Límite (s)", min_value=0.0, max_value=30.0, value=5.0, step=0.5)
 
     budget = round(Decimal(str(euros_millions)) * 10)
-    problem = Problem(list(CATALOGS[catalog]), budget, FORMATIONS[formation].copy())
-    scenario = (catalog, budget, formation)
+    source = CATALOGS[catalog]
+    try:
+        if isinstance(source, int):
+            version = 42
+            players = generated_catalog(source, version)
+        else:
+            version = source.stat().st_mtime_ns
+            players = read_catalog(str(source), version)
+        problem = Problem(players, budget, FORMATIONS[formation].copy())
+    except (ValueError, OSError) as exc:
+        st.error(f"No se pudo cargar el catálogo: {exc}")
+        st.stop()
+    scenario = (catalog, version, budget, formation, time_limit)
     selection = (*scenario, method)
 
-    squad_tab, compare_tab = st.tabs(("Alineación", "Comparar algoritmos"))
+    squad_tab, compare_tab, catalog_tab = st.tabs(("Alineación", "Comparar algoritmos", "Catálogo"))
     with squad_tab:
         info, action = st.columns([3, 1], vertical_alignment="center")
         with info:
-            st.caption("Elige la configuración y carga su alineación de ejemplo.")
+            st.caption("Elige la configuración y calcula el mejor once según el método.")
         with action:
             if st.button("Optimizar", type="primary", width="stretch"):
-                st.session_state["demo_lineup"] = (
-                    selection,
-                    demo_result(problem, formation, method),
-                )
+                with st.spinner("Calculando alineación…"):
+                    st.session_state["lineup"] = (selection, solve_method(problem, method, time_limit))
 
-        saved = st.session_state.get("demo_lineup")
-        preview = saved is None and selection == _DEFAULT_SELECTION
+        saved = st.session_state.get("lineup")
         result = None
-        if preview:
-            result = demo_result(problem, formation, method)
-        elif saved and saved[0] == selection:
+        if saved and saved[0] == selection:
             result = saved[1]
             if result is None:
-                st.warning(
-                    "El once predefinido supera el presupuesto. "
-                    "Ajusta el importe o prueba otra formación o método."
-                )
+                st.warning("Fuerza bruta omitida: supera un millón de combinaciones. Usa el catálogo pequeño.")
+            elif result.status == "infeasible":
+                st.warning("No existe un once válido para este presupuesto y formación.")
+            elif result.status == "timeout":
+                st.warning("Límite de tiempo alcanzado. " + ("Se muestra la mejor solución encontrada, no un óptimo demostrado."
+                           if result.players else "No se encontró un equipo antes del límite."))
         else:
-            st.info("Pulsa Optimizar para ver la alineación con esta configuración.")
+            st.info("Pulsa Optimizar para calcular la alineación con esta configuración.")
 
         pitch, sidebar = st.columns([1.66, 1], gap="medium")
         with pitch:
-            render_pitch(formation, method, result, preview)
+            render_pitch(formation, method, result)
         with sidebar:
             render_summary(problem, result)
             if result and result.players:
                 render_squad(result.players)
 
     with compare_tab:
-        context, limit_field, compare_action = st.columns(
-            [2.4, 1, 1.15], vertical_alignment="bottom"
-        )
+        context, compare_action = st.columns([3, 1], vertical_alignment="center")
         with context:
-            st.caption(
-                f"Misma instancia para los cuatro métodos · {formation} · {euros(budget)}"
-            )
-        with limit_field:
-            time_limit = st.number_input(
-                "Límite por método (s)", min_value=0.0, value=5.0, step=0.01,
-                format="%.2f", help="En la demo el límite se aplica a tiempos simulados.",
-            )
-        comparison_key = (*scenario, time_limit)
+            st.caption(f"Misma instancia · {formation} · {euros(budget)} · {time_limit:g} s por método")
         with compare_action:
             if st.button("Comparar métodos", type="primary", width="stretch"):
-                st.session_state["demo_comparison"] = (
-                    comparison_key,
-                    {
-                        item: demo_result(problem, formation, item, time_limit)
-                        for item in ALGORITHMS
-                    },
-                )
-        comparison = st.session_state.get("demo_comparison")
-        if comparison and comparison[0] == comparison_key:
+                with st.spinner("Ejecutando algoritmos…"):
+                    st.session_state["comparison"] = (
+                        scenario, {name: solve_method(problem, name, time_limit) for name in ALGORITHMS}
+                    )
+        comparison = st.session_state.get("comparison")
+        if comparison and comparison[0] == scenario:
             render_comparison(comparison[1])
         else:
-            st.info("Pulsa Comparar métodos para ver los cuatro ejemplos de esta instancia.")
+            st.info("Pulsa Comparar métodos para medir los cuatro algoritmos sobre la misma instancia.")
+
+    with catalog_tab:
+        st.caption(f"{len(problem.players)} jugadores ficticios · precios y puntos sintéticos")
+        st.dataframe([{"ID": p.id, "Jugador": p.name, "Posición": p.position, "Club": p.club,
+                       "Precio (M€)": p.price_units / 10, "Puntos": p.points}
+                      for p in problem.players], hide_index=True, width="stretch")
 
 
 if __name__ == "__main__":

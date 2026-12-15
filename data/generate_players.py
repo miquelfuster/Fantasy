@@ -235,8 +235,8 @@ if __name__ == "__main__":
     data_dir = Path(__file__).resolve().parent
     players_csv_path = data_dir / "players.csv"
 
-    # Genera 500 jugadores nuevos cada vez que se ejecuta y actualiza data/players.csv
-    latest_players = generate_players(500)
+    # Catálogo reproducible. Una semilla distinta permite explorar escenarios nuevos.
+    latest_players = generate_players(500, seed=42)
 
     # Verifica que con 100 M€ (1000 unidades) haya plantilla válida en las 3 formaciones
     for formation, quotas in FORMATIONS.items():

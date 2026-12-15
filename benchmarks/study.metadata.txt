@@ -1,0 +1,10 @@
+commit=757f1e6439712b765caae08bfd433c0344eec406
+python=3.12.16 (main, Oct 26 2026, 02:48:44) [GCC 15.2.0]
+platform=Linux-7.0.0-1020-azure-x86_64-with-glibc2.43
+cpu=x86_64
+sizes=[20, 40, 80, 120, 200]
+seeds=[42, 43, 44]
+repetitions=3
+formation=4-3-3
+time_limit_s=0.5
+rows=540

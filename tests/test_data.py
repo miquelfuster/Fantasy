@@ -108,8 +108,8 @@ def test_project_csv_files_are_valid_and_feasible() -> None:
     data_dir = Path(__file__).resolve().parents[1] / "data"
     for filename in ("demo_small.csv", "players.csv"):
         csv_file = data_dir / filename
-        if csv_file.exists():
-            players = load_players(csv_file)
-            assert len(players) >= 20
-            for quotas in FORMATIONS.values():
-                assert minimum_cost_team(Problem(players, 1000, quotas)) is not None
+        assert csv_file.is_file()
+        players = load_players(csv_file)
+        assert len(players) == (20 if filename == "demo_small.csv" else 500)
+        for quotas in FORMATIONS.values():
+            assert minimum_cost_team(Problem(players, 1000, quotas)) is not None

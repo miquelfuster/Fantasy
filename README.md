@@ -4,7 +4,7 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: fase de diseño (v0.1).** Este documento es la especificación inicial y guía de trabajo del equipo. Los algoritmos, archivos de código, datos, pruebas e interfaz descritos son objetivos de desarrollo, no funcionalidades ya implementadas. Cada integrante debe leerlo antes de empezar. Las decisiones de alcance pueden modificarse por acuerdo del grupo, actualizando este README y los contratos afectados.
+> **Estado: MVP implementado (v0.2, pendiente de verificación final).** La interfaz, los catálogos, los cuatro algoritmos y el ejecutor de experimentos están disponibles. Los jugadores, equipos, precios y puntos son sintéticos. Los resultados solo se consideran demostrados si el método exacto finaliza; los experimentos deben ejecutarse y revisarse antes de redactar conclusiones. Las decisiones de alcance pueden modificarse por acuerdo del grupo.
 
 ## Índice
 
@@ -27,9 +27,9 @@ Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería M
 
 Fantasy Optimizer será una aplicación interactiva en Python que permita construir automáticamente el mejor once de fútbol posible a partir de un catálogo de jugadores, un presupuesto y una formación táctica.
 
-Cada jugador tendrá un precio, una posición y una puntuación esperada. El sistema seleccionará una combinación que respete las restricciones y trate de maximizar la puntuación conjunta. El problema no consiste en escoger simplemente los once jugadores con más puntos: puede que sean demasiado caros o que no ocupen las posiciones adecuadas.
+Cada jugador tendrá un precio, una posición y una puntuación esperada. El sistema selecciona una combinación que respete las restricciones y trate de maximizar la puntuación conjunta. El problema no consiste en escoger simplemente los once jugadores con más puntos: puede que sean demasiado caros o que no ocupen las posiciones adecuadas.
 
-El usuario podrá:
+El usuario puede:
 
 - Elegir el presupuesto y la formación.
 - Consultar el catálogo y seleccionar el método de optimización.
@@ -66,7 +66,7 @@ El núcleo también admitirá cuotas pequeñas que no sumen once, para poder pro
 
 **Fuera del MVP:** fichajes en tiempo real, predicción de puntos, lesiones, capitanes, suplentes, usuarios, bases de datos remotas, ligas privadas, límites por club y despliegue web. Si sobra tiempo se pueden estudiar, pero no se incorporarán antes de que el núcleo y las pruebas funcionen. Una nueva restricción obliga a revisar todos los algoritmos, especialmente la comprobación de factibilidad de Greedy.
 
-El objetivo del catálogo es llegar a 200 candidatos. Esto no significa que los algoritmos exactos tengan que demostrar el óptimo en cinco segundos para todas las entradas. El programa debe informar con honestidad cuando la búsqueda se interrumpe.
+El catálogo principal contiene 500 candidatos; los experimentos utilizan tamaños entre 20 y 200 (500 es una extensión opcional). Esto no significa que los algoritmos exactos tengan que demostrar el óptimo en cinco segundos para todas las entradas. El programa debe informar con honestidad cuando la búsqueda se interrumpe.
 
 ## 3. Modelo matemático
 
@@ -115,7 +115,7 @@ Antes de imponer cuotas o presupuesto, elegir 11 jugadores de n candidatos impli
 
 Los cuatro métodos deben resolver exactamente el modelo anterior. Reciben el mismo objeto Problem, no modifican la entrada y devuelven un Result común. No pueden importar Streamlit ni cargar archivos por su cuenta. La lógica de selección se implementará en Python; no se utilizará un solver externo para sustituir los algoritmos que debemos estudiar. Se permiten estructuras y herramientas estándar como itertools y dataclasses.
 
-Los métodos tendrán un límite de tiempo cooperativo. Deben comprobarlo durante la búsqueda y el preprocesamiento; una pequeña operación indivisible puede terminar después del límite. El tiempo incluye la preparación propia del algoritmo, incluida la solución inicial de B&B, pero no la lectura del CSV ni el dibujo de la interfaz.
+Los métodos tienen un límite de tiempo cooperativo. Deben comprobarlo durante la búsqueda y el preprocesamiento; una pequeña operación indivisible puede terminar después del límite. El tiempo incluye la preparación propia del algoritmo, incluida la solución inicial de B&B, pero no la lectura del CSV ni el dibujo de la interfaz.
 
 ### 4.1 Fuerza bruta — referencia exacta
 
@@ -189,7 +189,7 @@ explorar(i, equipo, coste, puntos, cuotas_pendientes):
         explorar excluyendo jugador i
 ```
 
-Usar una lista mutable con append/pop y actualizar los contadores sin copiar toda la entrada en cada llamada. Guardar una copia de la mejor solución, nunca una referencia al equipo mutable.
+La implementación utiliza una pila DFS explícita de estados y tuplas inmutables de jugadores seleccionados (máximo k), evitando el límite de recursión de Python. No se copia el catálogo. Las ramas de inclusión con cuota llena no se generan; las podas contabilizadas corresponden a estados efectivamente explorados.
 
 ### 4.4 Branch and Bound — algoritmo principal
 
@@ -234,10 +234,10 @@ Sea n el número de candidatos y k la suma de cuotas. El análisis corresponde a
 | --- | --- | --- | --- |
 | Fuerza bruta | O(k · C(n,k) + n log n) | O(n+k) | Óptimo |
 | Greedy con completitud | O(n² + n log n) | O(n) | Factible, no necesariamente óptimo |
-| Backtracking | O(2^n + n log n), con podas O(1) por nodo | O(n+k) | Óptimo |
-| Branch and Bound | O(n · 2^n + n log n), cota O(n) por nodo | O(n+k) | Óptimo |
+| Backtracking | O(k · 2^n + n log n), con copia de tuplas de hasta k elementos | O(nk+n) | Óptimo |
+| Branch and Bound | O(n · 2^n + n²), incluida la inicialización Greedy | O(nk+n) | Óptimo |
 
-Las cotas incluyen preprocesamiento O(n log n). Si se añade a Backtracking una comprobación O(n) del coste mínimo en cada nodo, su cota pasa a O(n · 2^n + n log n). El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
+Las cotas incluyen el preprocesamiento, y B&B incluye la solución inicial Greedy O(n²). En los métodos DFS la pila contiene hasta O(n) estados con tuplas de hasta k elementos; para k fijo, el espacio auxiliar es O(n). El árbol binario es una cota general y puede ser muy holgada cuando k está fijado en once y se poda al completar cuotas. La fuerza bruta con k fijo tiene crecimiento polinómico de grado k en n, pero cuando k varía puede ser exponencial. Las podas no garantizan por sí solas un cambio de clase de complejidad: su ventaja se medirá experimentalmente.
 
 ## 5. Datos y generación de escenarios
 
@@ -270,14 +270,15 @@ El presupuesto interno usa esas mismas unidades: 100 M€ = 1000. No usar float 
 
 Implementar `generate_players(n: int, seed: int) -> list[Player]`, con random.Random(seed), IDs únicos y cuatro posiciones. Para n >= 18, asegurar al menos 1 POR, 4 DEF, 5 MED y 3 DEL (suficiente para las tres formaciones; las otras plazas se distribuyen entre posiciones). Rellenar el resto aproximadamente con proporciones 15%, 30%, 30%, 25%. Para n menor, repartir de manera determinista sin garantizar las tres formaciones. Evitar depender del estado global de random.
 
-Propuesta inicial de datos sintéticos:
+Datos sintéticos implementados por el equipo:
 
-- Precios entre 30 y 180 unidades (3–18 M€).
-- Puntos entre 20 y 200, con una correlación moderada con el precio y ruido reproducible; por ejemplo, points = max(0, min(200, 15 + price_units + randint(-40, 40))).
-- Nombres ficticios y clubes ficticios. El generador no representa una temporada real ni predice resultados deportivos.
-- Catálogo principal: 200 jugadores, semilla 42. Catálogo de demostración: 20 jugadores, semilla 42.
+- Precio según posición y categoría: POR 0,5–9,5 M€, DEF 0,5–14,5 M€, MED 0,6–21,5 M€, DEL 0,7–25,0 M€.
+- Puntos enteros entre 0 y 230, con correlación y perfiles de revelación o bajo rendimiento.
+- Nombres y clubes ficticios (Club Azul, Club Rojo, Club Verde).
+- Catálogo principal publicado: 500 jugadores (instantánea conservada de la aportación original). El generador usa semilla 42 al regenerarlo en adelante; esa semilla no reconstruye necesariamente la instantánea original, creada sin semilla fija.
+- Catálogo pequeño: 20 jugadores, semilla 42. Para benchmarks se generan instancias separadas con semillas explícitas.
 
-Verificar que el catálogo de demostración contiene una formación factible para el presupuesto por defecto. Si no, documentar y ajustar la semilla o el presupuesto mostrado, no alterar silenciosamente los datos. Mantener un caso manual pequeño independiente de la generación aleatoria.
+Ambos CSV publicados contienen suficientes jugadores y permiten las tres formaciones con 100 M€. El generador no representa una temporada real ni predice resultados deportivos.
 
 ## 6. Arquitectura y contratos compartidos
 
@@ -312,11 +313,11 @@ Fantasy/
 │   ├── run_benchmarks.py
 │   └── results.csv
 └── docs/
-    ├── memoria.pdf
-    └── presentacion.pptx
+    ├── memoria.md              # borrador, pendiente de resultados definitivos
+    └── .gitkeep
 ```
 
-Estas rutas son la especificación, no un listado de archivos ya existentes. No crear un segundo directorio Fantasy dentro del repositorio local.
+La estructura base incluye también ui/styles.css, .streamlit/config.toml, algorithms/_runtime.py, algorithms/_search.py y tests/test_ui.py. Los archivos finales de docs/ se completan tras validar los resultados. No crear un segundo directorio Fantasy dentro del repositorio local.
 
 ### 6.2 Dependencias entre módulos
 
@@ -436,7 +437,7 @@ Tecnología propuesta: **Streamlit**, con Matplotlib para dibujar el campo y gr�
 
 ### Pantalla principal
 
-- Selector de catálogo (pequeño, principal o CSV válido).
+- Selector de catálogo pequeño (20) o principal (500). Carga de CSV personalizado desde la interfaz: posible ampliación; el cargador CSV está implementado.
 - Presupuesto en M€ con paso 0,1; formación táctica y algoritmo.
 - Botón Optimizar: ejecutar solo al pulsarlo, no con cada modificación de un control.
 - Campo con los jugadores distribuidos en filas de acuerdo con su posición. Mostrar nombre, precio y puntos; no confundir la posición con una predicción de alineación real.
@@ -505,7 +506,7 @@ python -m benchmarks.run_benchmarks
 
 requirements.txt incluirá Streamlit, Matplotlib (si se usa) y pytest, con versiones probadas por el grupo. El núcleo solo requiere biblioteca estándar. No subir .venv, __pycache__, .pytest_cache, archivos .env ni credenciales.
 
-**En el estado inicial, solo este README está publicado; los comandos de aplicación y pruebas aún no son ejecutables.** El clonado sí debe funcionar una vez publicado el primer commit.
+Los comandos anteriores corresponden a la implementación actual. El benchmark por defecto ejecuta un conjunto reducido; para el protocolo completo usar python -m benchmarks.run_benchmarks --full. Cada ejecución registra datos reales y genera un CSV, no resultados simulados.
 
 ## 9. Pruebas de corrección
 
@@ -568,7 +569,7 @@ El trabajo académico debe comparar resultados reales, no solo mostrar una inter
 ### Protocolo
 
 1. Usar los mismos catálogos y presupuestos para todos los métodos en cada escenario.
-2. Tamaños propuestos: 20, 40, 80, 120, 200 candidatos. Semillas: 42, 43 y 44.
+2. Protocolo completo: 20, 40, 80, 120, 200 candidatos. Semillas: 42, 43 y 44. El modo rápido usa 20 y 40, semilla 42, una repetición y 0,5 s por método; permite comprobar el flujo sin una espera larga.
 3. Formación principal 4-3-3. Incluir presupuestos ajustado, medio y holgado. Para cada entrada, calcular C_min (coste mínimo factible) y probar C_min, C_min + 20% de C_min redondeado hacia arriba, y max(C_min, 1000) como escenario adicional; si coinciden, deduplicar. Etiquetar presupuestos reales en unidades.
 4. Tres repeticiones por instancia y método, en la misma máquina, misma versión de Python y sin incluir carga de CSV ni dibujo. Alternar el orden de ejecución si es posible.
 5. Límite de tiempo inicial de 5 s por ejecución. Permitir ajustar en benchmarks, documentando el valor. No lanzar fuerza bruta si C(n,k) supera un umbral de 1.000.000 combinaciones; registrar skipped y no inventar tiempo.
@@ -750,5 +751,5 @@ El proyecto estará listo cuando:
 - [ ] La memoria de 1–3 páginas y el ZIP estén listos y el grupo pueda defender el trabajo en 5 minutos.
 - [ ] Todos los integrantes hayan revisado y comprendido el código, las decisiones y las conclusiones.
 
-**Primer paso del equipo:** aceptar las invitaciones, leer esta especificación, acordar el reparto y fusionar la base de modelos antes de integrar los módulos restantes.
+**Siguiente paso del equipo:** ejecutar y revisar las pruebas y benchmarks, comprobar la aplicación localmente y preparar la memoria y defensa con resultados reales.
 

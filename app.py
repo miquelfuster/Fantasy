@@ -9,10 +9,9 @@ import csv
 
 import streamlit as st
 
-from academic_app import main as laboratory, solve_method
-from fantasy.catalog import Catalogue, Footballer, fetch_catalog, load_cache, import_json
+from fantasy.catalog import fetch_catalog, load_cache
 from fantasy.optimizer import FORMATIONS, METHODS, optimize, score
-from data_loader import load_players
+from fantasy.transfers import transfer_budget, optimize_transfers, build_transfer_plan
 
 ROOT=Path(__file__).resolve().parent
 OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados"}
@@ -26,13 +25,6 @@ def euros(value):
 
 def points(value):
     return "N/D" if value is None else f"{value/100:.2f}".replace(".",",")
-
-
-def demo_catalog():
-    players=load_players(ROOT/"data"/"players.csv")
-    return Catalogue(tuple(Footballer(p.id,p.name,p.club,p.position,p.price_units*100_000,
-                                      p.points,p.points*100//16,(),"ok") for p in players),
-                     "Simulación académica · datos inventados","No aplicable")
 
 
 def label(p):
@@ -72,7 +64,7 @@ def csv_lineup(lineup,objective):
     return stream.getvalue().encode("utf-8-sig")
 
 
-def show_lineup(result,objective,budget,owned=False):
+def show_lineup(result,objective,budget,transfer=None):
     winner,certified,all_results,elapsed=result
     if winner is None:
         st.warning("No se encontró un once válido. Revisa presupuesto, posiciones y jugadores obligatorios.")
@@ -89,7 +81,7 @@ def show_lineup(result,objective,budget,owned=False):
         with right:
             st.metric("Puntuación del once",points(viewed.score))
             st.metric("Valor de mercado",euros(viewed.cost))
-            if not owned:
+            if transfer is None and budget is not None:
                 st.metric("Presupuesto restante",euros(budget-viewed.cost))
             st.metric("Tiempo total",f"{elapsed*1000:.1f} ms")
             if certified:
@@ -101,11 +93,57 @@ def show_lineup(result,objective,budget,owned=False):
                     st.caption(f"Óptimo entre {points(winner.score)} y {points(max(uppers))} puntos.")
             st.download_button("Descargar alineación (CSV)",csv_lineup(viewed,objective),
                                "alineacion-fantasy.csv","text/csv",key="lineup_download")
-        st.dataframe([player_row(p,objective) for p in viewed.players],hide_index=True,width="stretch")
-    st.subheader("Formaciones evaluadas")
-    st.dataframe([{"Formación":r.formation,"Estado":STATUS[r.status],"Puntos":None if r.score is None else r.score/100,
-                   "Valor (€)":r.cost,"Cota":None if r.upper is None else r.upper/100,
-                   "Tiempo (ms)":round(r.seconds*1000,3)} for r in all_results],hide_index=True,width="stretch")
+        if transfer is not None:
+            current,cash,baseline=transfer
+            show_transfer_plan(current,viewed,cash,baseline,objective)
+        with st.expander("Detalle de la alineación"):
+            st.dataframe([player_row(p,objective) for p in viewed.players],hide_index=True,width="stretch")
+    with st.expander("Resultados por formación y detalle del cálculo"):
+        st.dataframe([{"Formación":r.formation,"Estado":STATUS[r.status],"Puntos":None if r.score is None else r.score/100,
+                       "Valor (€)":r.cost,"Cota":None if r.upper is None else r.upper/100,
+                       "Tiempo (ms)":round(r.seconds*1000,3)} for r in all_results],hide_index=True,width="stretch")
+
+
+def show_transfer_plan(current,lineup,cash,baseline,objective):
+    plan=build_transfer_plan(current,lineup.players,cash)
+    st.subheader("Plan de fichajes")
+    st.caption("Simulación al valor de mercado de la instantánea. Vende primero los jugadores indicados y después realiza las compras. No se ejecutan operaciones.")
+    a,b,c,d=st.columns(4)
+    a.metric("Saldo inicial",euros(cash))
+    b.metric("Ingresos por ventas",euros(plan.sales))
+    c.metric("Coste de fichajes",euros(plan.purchases))
+    d.metric("Saldo final",euros(plan.cash_after))
+    if baseline is not None:
+        delta=lineup.score-baseline.score
+        st.metric("Puntuación del once final",points(lineup.score),f"{delta/100:+.2f} pts frente al mejor once actual")
+        st.caption(f"Mejor once de partida: {baseline.formation} · {points(baseline.score)} pts.")
+    else:
+        st.caption("La plantilla inicial no permite formar un once completo con las formaciones solicitadas; no se calcula una mejora porcentual ficticia.")
+    left,right=st.columns(2,gap="large")
+    def moves(items,heading,empty):
+        st.markdown("#### "+heading+f" ({len(items)})")
+        if not items:
+            st.caption(empty)
+            return
+        st.dataframe([{"Jugador":p.name,"Club":p.club,"Pos.":p.position,"Valor (€)":p.price,
+                       "Puntos":None if score(p,objective) is None else score(p,objective)/100}
+                      for p in items],hide_index=True,width="stretch")
+    with left:
+        moves(plan.sold,"Vender","No necesitas vender jugadores.")
+    with right:
+        moves(plan.bought,"Comprar","No necesitas fichar jugadores.")
+    with st.expander(f"Conservar · {len(plan.retained)} jugadores"):
+        moves(plan.retained,"Jugadores que permanecen","No permanece ningún jugador de la plantilla original.")
+    stream=StringIO(newline="")
+    writer=csv.writer(stream)
+    writer.writerow(("accion","id","jugador","club","posicion","valor_eur","saldo_inicial_eur","saldo_final_eur"))
+    def safe(value):
+        return "'"+value if value.lstrip().startswith(("=","+","-","@")) or value.startswith(("\t","\r","\n")) else value
+    for action,items in (("VENDER",plan.sold),("COMPRAR",plan.bought),("CONSERVAR",plan.retained)):
+        for p in items:
+            writer.writerow((action,p.id,safe(p.name),safe(p.club),p.position,p.price,cash,plan.cash_after))
+    st.download_button("Descargar plan de fichajes (CSV)",stream.getvalue().encode("utf-8-sig"),
+                       "plan-fichajes.csv","text/csv",key="transfer_download")
 
 
 def player_row(p,objective):
@@ -219,112 +257,202 @@ def analysis_page(players,objective,identity):
 
 
 
+PAGES=("Optimizador","Mi equipo","Jugadores","Mercado","Análisis algorítmico")
+
+
+def navigation():
+    if "active_page" not in st.session_state:
+        st.session_state["active_page"]=PAGES[0]
+    with st.container(key="v2_nav"):
+        for col,page in zip(st.columns([1,1,1,1,1.4],gap="small"),PAGES):
+            with col:
+                if st.button(page,key="nav_"+page,width="stretch",
+                             type="primary" if st.session_state["active_page"]==page else "secondary"):
+                    st.session_state["active_page"]=page
+                    st.rerun()
+    return st.session_state["active_page"]
+
+
+def get_catalogue():
+    if "real_catalogue" not in st.session_state:
+        try:
+            st.session_state["real_catalogue"]=load_cache()
+        except (OSError,ValueError,RuntimeError,KeyError):
+            st.session_state["real_catalogue"]=None
+        if st.session_state["real_catalogue"] is None:
+            refresh_catalogue()
+    catalog=st.session_state["real_catalogue"]
+    with st.container(key="v2_source"):
+        a,b=st.columns([3,1],vertical_alignment="center")
+        with a:
+            if catalog:
+                week=f" · J{catalog.week}" if catalog.week is not None else ""
+                st.caption(f"{catalog.source} · {len(catalog.players)} jugadores · {len({p.club for p in catalog.players})} clubes{week} · Consulta: {catalog.captured_at}")
+            else:
+                st.caption("LaLiga Fantasy · Sin datos disponibles")
+        with b:
+            if st.button("Actualizar datos",width="stretch"):
+                refresh_catalogue()
+                st.rerun()
+    if st.session_state.get("catalogue_error"):
+        st.warning(st.session_state["catalogue_error"]+
+                   (" Se mantiene la última instantánea disponible." if catalog else " Pulsa Actualizar datos para volver a intentar."))
+    if catalog is None:
+        st.info("Se necesita el catálogo real para utilizar el optimizador. No hay un modo de jugadores ficticios.")
+        st.stop()
+    return catalog
+
+
+def refresh_catalogue():
+    try:
+        with st.spinner("Actualizando el mercado de LaLiga Fantasy…"):
+            st.session_state["real_catalogue"]=fetch_catalog()
+        st.session_state["catalogue_error"]=None
+    except (ValueError,OSError) as exc:
+        st.session_state["catalogue_error"]=str(exc)
+
+
+def squad_settings(players,objective):
+    byid={p.id:p for p in players}
+    previous=st.session_state.get("_squad_ids",st.session_state.get("squad_ids",[]))
+    missing=set(previous)-byid.keys()
+    if missing:
+        st.warning(f"{len(missing)} jugador(es) ya no figuran en el catálogo actualizado. Revisa la plantilla antes de simular ventas.")
+    st.session_state["_squad_ids"]=[i for i in previous if i in byid]
+    ids=st.multiselect("Jugadores de mi plantilla",list(byid),format_func=lambda i:label(byid[i]),
+                       key="_squad_ids",placeholder="Busca por nombre y añade todos tus jugadores")
+    st.session_state["squad_ids"]=ids
+    current=tuple(byid[i] for i in ids)
+    a,b,c=st.columns([1,1,1])
+    with a:
+        cash_m=st.number_input("Dinero disponible (M€)",min_value=0.,max_value=10000.,
+                               value=float(st.session_state.get("squad_cash",0.)),step=1.,format="%.6f",key="_squad_cash")
+        st.session_state["squad_cash"]=cash_m
+    cash=round(Decimal(str(cash_m))*1_000_000)
+    b.metric("Jugadores actuales",len(current))
+    c.metric("Valor de la plantilla",euros(sum(p.price for p in current)))
+    mode=st.selectbox("Qué quieres hacer",("Optimizar con fichajes y ventas","Completar sin vender","Solo elegir el once actual"),
+                      key="squad_mode")
+    if mode=="Solo elegir el once actual":
+        st.caption("Elige el once de mayor puntuación entre tus jugadores, sin fichajes ni ventas.")
+    else:
+        st.caption("El objetivo es maximizar puntos, no ahorrar. Se admite un saldo final de 0 €. La simulación termina con un once de 11 jugadores; todo jugador actual que quede fuera se considera vendido.")
+        if mode=="Completar sin vender":
+            st.caption("Se mantienen todos tus jugadores y se completan las plazas vacantes con el saldo disponible.")
+            if len(current)>11:
+                st.warning("No puedes conservar más de once jugadores en un once final. Elige la opción de fichajes y ventas o solo alineación.")
+        st.metric("Capital total (saldo + valor de la plantilla)",euros(transfer_budget(current,cash)))
+    if current:
+        with st.expander("Ver mi plantilla"):
+            st.dataframe([player_row(p,objective) for p in current],hide_index=True,width="stretch")
+    return current,cash,mode
+
+
 def main():
     st.set_page_config(page_title="Fantasy Optimizer",page_icon="⚽",layout="wide")
     st.html(ROOT/"ui"/"styles.css")
     st.html(ROOT/"ui"/"fantasy_v2.css")
-    page=st.radio("Navegación",("Optimizador","Mi equipo","Jugadores","Mercado","Análisis algorítmico"),
-                  horizontal=True,label_visibility="collapsed")
-    if page=="Análisis algorítmico":
-        lab=st.radio("Modo de análisis",("Comparar cinco métodos","Laboratorio clásico"),horizontal=True)
-        if lab=="Laboratorio clásico":
-            laboratory(configure=False)
-            return
-    source=st.radio("Catálogo",("LaLiga Fantasy","Demostración sintética"),horizontal=True)
     st.html('<div class="optim-brand"><div class="brand-name"><span class="brand-mark"></span>Fantasy Optimizer</div>'
-            '<span class="demo-label">v2 · No oficial</span></div>'
-            '<header class="optim-hero"><h1>'+escape(page)+'<span>.</span></h1>'
-            '<p>LaLiga Fantasy · Construye el once que mejor encaja con tu presupuesto.</p></header>')
-    if source=="LaLiga Fantasy":
-        if "real_catalogue" not in st.session_state:
-            try:
-                st.session_state["real_catalogue"]=load_cache()
-            except (OSError,ValueError,RuntimeError,KeyError):
-                st.session_state["real_catalogue"]=None
-        a,b=st.columns([1,2])
-        with a:
-            if st.button("Actualizar mercado de LaLiga",type="primary"):
-                try:
-                    with st.spinner("Consultando el catálogo público de LaLiga Fantasy…"):
-                        st.session_state["real_catalogue"]=fetch_catalog()
-                except (ValueError,OSError) as exc:
-                    st.error(str(exc))
-        with b:
-            with st.expander("Importar datos autorizados (JSON)"):
-                upload=st.file_uploader("JSON del catálogo de jugadores de Fantasy",type=["json"])
-                if upload and st.button("Cargar archivo"):
-                    try:
-                        st.session_state["real_catalogue"]=import_json(upload.getvalue())
-                    except (ValueError,RuntimeError,KeyError) as exc:
-                        st.error(str(exc))
-        catalog=st.session_state["real_catalogue"]
-        if catalog is None:
-            st.info("Pulsa Actualizar mercado de LaLiga para obtener nombres, clubes, posiciones y precios reales. Si el proveedor no responde, puedes importar un JSON autorizado. No se mostrarán datos inventados como reales.")
-            st.stop()
-    else:
-        catalog=demo_catalog()
-        st.warning("Modo demostración: los jugadores, precios y puntos son inventados.")
+            '<span class="demo-label">LaLiga · No oficial</span></div>')
+    page=navigation()
+    catalog=get_catalogue()
     players=catalog.players
     identity=sha256(repr(catalog).encode()).hexdigest()
-    st.caption(f"{catalog.source} · {len(players)} jugadores · {len({p.club for p in players})} clubes · Fecha: {catalog.captured_at} · {catalog.omitted} registros omitidos.")
-    if catalog.week is not None:
-        st.caption(f"Calendario consultado: jornada {catalog.week}. Los rivales no se incorporan a la predicción sin calibración.")
+    introductions={"Optimizador":"Construye el once de mayor puntuación, con o sin límite salarial.",
+                   "Mi equipo":"Introduce tu plantilla y tu saldo. Descubre a quién vender, fichar y conservar.",
+                   "Jugadores":"Explora el catálogo de futbolistas de LaLiga Fantasy.",
+                   "Mercado":"Encuentra y compara posibles fichajes.",
+                   "Análisis algorítmico":"Compara cinco métodos con una misma muestra de futbolistas reales."}
+    st.html('<header class="optim-hero"><h1>'+escape(page)+'<span>.</span></h1>'
+            '<p>'+escape(introductions[page])+'</p></header>')
     objectives=[o for o in OBJECTIVES if any(score(p,o) is not None for p in players)]
     if not objectives:
         st.error("No hay puntuaciones utilizables en este catálogo.")
         st.stop()
-    objective=st.selectbox("Objetivo",objectives,format_func=lambda o:OBJECTIVES[o])
+    objective=st.selectbox("Objetivo de puntuación",objectives,format_func=lambda o:OBJECTIVES[o])
     if objective=="Estimación":
-        st.caption("Modelo propio: 60% media de la temporada y 40% media de hasta cinco jornadas disponibles; si no hay forma reciente, usa la media. No es una predicción oficial ni incluye lesiones automáticamente.")
+        with st.expander("Cómo se estima la puntuación"):
+            st.caption("60 % media de la temporada y 40 % media de hasta cinco jornadas disponibles; si no hay forma reciente, se usa la media. Modelo propio, no predicción oficial. Los rivales y bajas no se convierten en ajustes sin calibración.")
     if page in ("Jugadores","Mercado"):
         catalogue_page(players,objective,page=="Mercado")
         return
     if page=="Análisis algorítmico":
         analysis_page(players,objective,identity)
         return
-    owned=page=="Mi equipo"
-    if owned:
-        ids=st.multiselect("Selecciona los jugadores de tu plantilla",options=[p.id for p in players],
-                           format_func=lambda i:label(next(p for p in players if p.id==i)),key="owned_players_"+identity)
-        available=tuple(p for p in players if p.id in ids)
-        budget=sum(p.price for p in available)
-        st.caption("Los jugadores ya comprados no consumen presupuesto al elegir el once. No se simulan fichajes.")
+    current=()
+    cash=0
+    transfer=False
+    keep_all=False
+    owned=False
+    mode="Nuevo once"
+    if page=="Mi equipo":
+        current,cash,mode=squad_settings(players,objective)
+        owned=mode=="Solo elegir el once actual"
+        transfer=not owned
+        keep_all=mode=="Completar sin vender"
+        budget=None if owned else transfer_budget(current,cash)
+        available=current if owned else players
         formation=st.selectbox("Formación",("Automática",*FORMATIONS),key="owned_formation")
     else:
-        col1,col2=st.columns(2)
-        with col1:
-            amount=st.number_input("Presupuesto (M€)",min_value=0.0,max_value=10000.0,value=100.0,step=1.0,format="%.6f")
-            budget=round(Decimal(str(amount))*1_000_000)
-        with col2:
+        a,b=st.columns(2)
+        with a:
+            unlimited=st.checkbox("Sin límite salarial",value=False)
+            if unlimited:
+                budget=None
+                st.caption("Se eligen los futbolistas con más puntos en cada posición, sin importar su precio.")
+            else:
+                amount=st.number_input("Presupuesto (M€)",min_value=0.,max_value=10000.,value=100.,step=1.,format="%.6f")
+                budget=round(Decimal(str(amount))*1_000_000)
+        with b:
             formation=st.selectbox("Formación",("Automática",*FORMATIONS))
         available=players
-        with st.expander("Filtros de mercado"):
-            clubs=st.multiselect("Equipos considerados",sorted({p.club for p in players}),key="opt_clubs_"+identity)
-            healthy=st.checkbox("Solo estado OK según la fuente",value=False)
-            available=tuple(p for p in players if (not clubs or p.club in clubs) and (not healthy or p.status.casefold()=="ok"))
+    if not owned:
+        with st.expander("Filtros y restricciones"):
+            clubs=st.multiselect("Equipos considerados",sorted({p.club for p in players}),key="opt_clubs_"+page+identity)
+            healthy=st.checkbox("Solo estado OK según la fuente",value=False,key="healthy_"+page)
+            current_ids={p.id for p in current}
+            available=tuple(p for p in players if
+                            (keep_all and p.id in current_ids) or
+                            ((not clubs or p.club in clubs) and (not healthy or p.status.casefold()=="ok")))
+            if transfer:
+                st.caption("Los filtros limitan los candidatos del once final; los jugadores de tu plantilla que queden fuera podrán venderse. En Completar sin vender se mantienen todos los actuales.")
     byid={p.id:p for p in available if score(p,objective) is not None}
-    with st.expander("Personalizar el once",expanded=False):
-        locked=st.multiselect("Jugadores obligatorios",list(byid),format_func=lambda i:label(byid[i]),
-                              key="lock_"+page+identity+objective)
+    protected={p.id for p in current} if keep_all else set()
+    with st.expander("Jugadores obligatorios y excluidos"):
+        mandatory=st.multiselect("Jugadores obligatorios",[i for i in byid if i not in protected],
+                                  format_func=lambda i:label(byid[i]),key="lock_"+page+identity+objective+mode)
+        locked=tuple(sorted(set(mandatory)|protected))
         excluded=st.multiselect("Jugadores excluidos",[i for i in byid if i not in locked],
-                                format_func=lambda i:label(byid[i]),key="exclude_"+page+identity+objective)
-    with st.expander("Opciones avanzadas",expanded=False):
-        method=st.selectbox("Motor de optimización",("Branch and Bound","Programación dinámica","Greedy"))
-        limit=st.slider("Tiempo máximo de búsqueda (s)",0.5,10.0,3.0,step=0.5)
-        st.caption("Branch and Bound es el motor predeterminado. Fuerza bruta y Backtracking se reservan al laboratorio por su coste.")
-    st.caption(f"{len(byid)} candidatos con puntuación disponible · {len(available)-len(byid)} sin puntuación para el objetivo.")
+                                format_func=lambda i:label(byid[i]),key="exclude_"+page+identity+objective+mode)
+    method="Branch and Bound"
+    limit=3.
+    if budget is not None:
+        with st.expander("Opciones avanzadas del cálculo"):
+            method=st.selectbox("Motor de optimización",("Branch and Bound","Programación dinámica","Greedy"))
+            limit=st.slider("Tiempo máximo de búsqueda (s)",0.5,10.,3.,step=0.5)
+            st.caption("Branch and Bound es el motor exacto recomendado. Greedy es aproximado. Los métodos exhaustivos se estudian en Análisis algorítmico.")
     formations=tuple(FORMATIONS) if formation=="Automática" else (formation,)
-    scenario=(identity,page,tuple(p.id for p in available),budget,formation,objective,tuple(locked),tuple(excluded),method,limit)
-    if st.button("Calcular mejor once",type="primary",width="stretch"):
+    scenario=(identity,page,mode,tuple(p.id for p in available),tuple(p.id for p in current),cash,budget,
+              formation,objective,locked,tuple(excluded),method,limit)
+    action="Optimizar mi equipo" if transfer else "Calcular mejor once"
+    if st.button(action,type="primary",width="stretch",disabled=keep_all and len(current)>11):
+        st.session_state.pop("v2_result",None)
         try:
-            with st.spinner("Optimizando la alineación…"):
-                result=optimize(available,budget,formations,objective,locked,excluded,method,limit,owned)
-                st.session_state["v2_result"]=(scenario,result)
+            with st.spinner("Buscando el once de mayor puntuación…"):
+                if transfer:
+                    result=optimize_transfers(available,current,cash,formations,objective,
+                                              locked,excluded,method,limit,keep_all)
+                    baseline=optimize(current,None,formations,objective,owned=True)[0]
+                    context=(current,cash,baseline)
+                else:
+                    result=optimize(available,budget,formations,objective,locked,excluded,method,limit,owned)
+                    context=None
+                st.session_state["v2_result"]=(scenario,result,context)
         except (ValueError,RuntimeError) as exc:
             st.error(str(exc))
     saved=st.session_state.get("v2_result")
     if saved and saved[0]==scenario:
-        show_lineup(saved[1],objective,budget,owned)
+        show_lineup(saved[1],objective,budget,saved[2])
 
 
 if __name__=="__main__":

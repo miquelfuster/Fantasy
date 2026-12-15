@@ -3,3 +3,13 @@
 .v2-club{color:#d8e6d9;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}
 .pitch-player{min-width:0;}
 @media(max-width:600px){.v2-club{font-size:8px}.v2-shirt{font-size:10px!important}}
+
+/* Navegación compacta y sin selectores de tipo radio. */
+.st-key-v2_nav [data-testid="stHorizontalBlock"]{gap:.5rem!important;}
+.st-key-v2_nav [data-testid="stButton"] button{min-height:44px;font-weight:650;}
+.st-key-v2_source [data-testid="stCaptionContainer"]{font-size:.85rem;}
+@media(max-width:700px){
+ .st-key-v2_nav [data-testid="stHorizontalBlock"]{display:flex!important;flex-wrap:wrap!important;}
+ .st-key-v2_nav [data-testid="stColumn"]{flex:1 1 30%!important;min-width:0!important;width:auto!important;}
+ .st-key-v2_nav [data-testid="stButton"] button{padding:.35rem .25rem;font-size:.8rem;white-space:normal;}
+}

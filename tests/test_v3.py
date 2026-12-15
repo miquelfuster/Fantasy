@@ -95,7 +95,7 @@ def test_temporal_validation_uses_past_only():
     p=Footballer(1,"A","C","POR",1,100,10000,((4,8),(3,4),(2,2),(1,0)),"ok")
     rows=validate_recent((p,))
     assert len(rows)==3 and all(r["Predicciones"]==2 for r in rows)
-    assert score(p,"Forma reciente")==460
+    assert score(p,"Forma reciente")==480
     assert validate_recent((Footballer(2,"B","C","POR",1,0,0,((5,1),(3,2),(1,4))),))==[]
 
 

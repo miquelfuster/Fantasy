@@ -114,8 +114,8 @@ def optimize_transfers(players,current,cash,formations,objective="Estimación",
     minimum=0 if max_sales is None else max(0,len(retained)-max_sales)
     # First try the unconstrained optimum; if it respects the cap it also
     # solves the constrained problem. Otherwise use the count-aware Pareto DP.
-    result=optimize(candidates,budget,formations,objective,locked,excluded,method,limit)
-    if minimum and any(r.players and sum(p.id in retained for p in r.players)<minimum for r in result[2]):
+    result=optimize(candidates,budget,formations,objective,locked,excluded,method,limit*0.4 if minimum else limit)
+    if minimum and any(r.status!='infeasible' and (not r.players or sum(p.id in retained for p in r.players)<minimum) for r in result[2]):
         remaining=max(0.,limit-(perf_counter()-started))
         result=solve_retention(candidates,budget,formations,objective,locked,excluded,retained,minimum,remaining)
     for row in result[2]:

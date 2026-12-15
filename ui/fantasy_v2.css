@@ -13,3 +13,5 @@
  .st-key-v2_nav [data-testid="stColumn"]{flex:1 1 30%!important;min-width:0!important;width:auto!important;}
  .st-key-v2_nav [data-testid="stButton"] button{padding:.35rem .25rem;font-size:.8rem;white-space:normal;}
 }
+
+.new-signing{background:#c9f875!important;color:#163921!important;outline:2px solid #7bb34a;}

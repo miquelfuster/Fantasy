@@ -2,7 +2,7 @@ name: Live Fantasy catalogue probe
 on:
   pull_request:
     branches: [main]
-    paths: ["fantasy/catalog.py", ".github/workflows/live-catalog.yml"]
+    paths: ["fantasy/**", ".github/workflows/live-catalog.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
           python - <<'PY'
           from fantasy.catalog import fetch_catalog
           from fantasy.optimizer import optimize, FORMATIONS
+          from fantasy.transfers import optimize_transfers, build_transfer_plan
           try:
               c = fetch_catalog(cache=None)
           except (ValueError, OSError) as exc:
@@ -36,4 +37,14 @@ jobs:
                         "certified=", certified, "seconds=", round(seconds, 3))
               winner, certified, rows, seconds = optimize(c.players, 100_000_000, ("4-3-3",), "Estimación", method="Programación dinámica", limit=3)
               print("LIVE_PARETO", "feasible=", winner is not None, "certified=", certified, "seconds=", round(seconds, 3))
+              initial = optimize(c.players, 50_000_000, FORMATIONS, "Estimación", limit=3)[0]
+              if initial:
+                  winner, certified, rows, seconds = optimize_transfers(c.players, initial.players, 30_000_000, FORMATIONS, limit=3)
+                  assert winner is not None
+                  plan = build_transfer_plan(initial.players, winner.players, 30_000_000)
+                  print("LIVE_TRANSFERS", "certified=", certified, "seconds=", round(seconds,3),
+                        "sales=", len(plan.sold), "purchases=", len(plan.bought), "cash_after=", plan.cash_after)
+              unlimited, certified, rows, seconds = optimize(c.players, None, FORMATIONS, "Estimación")
+              assert unlimited and certified
+              print("LIVE_UNLIMITED", "certified=", certified, "seconds=", round(seconds,3))
           PY

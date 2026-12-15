@@ -1,1 +1,21 @@
 id,name,position,club,price_units,points
+1,Gorka Velasco,DEL,Club Verde,95,103
+2,Oriol Izquierdo,DEF,Club Verde,56,64
+3,Alberto Serrano,MED,Club Rojo,177,230
+4,Martí Casado,DEF,Club Azul,29,66
+5,Stefan Muñoz,MED,Club Rojo,180,230
+6,Nahuel Salas,MED,Club Verde,132,78
+7,Diogo Molina,DEL,Club Azul,66,57
+8,Oriol Peña,DEL,Club Rojo,84,58
+9,Gonçalo Castro,DEF,Club Azul,50,48
+10,Omar Suárez,MED,Club Verde,18,37
+11,Antoine Blanco,DEL,Club Verde,110,102
+12,Jordi Cruz,MED,Club Azul,12,26
+13,Jordi Serrano,POR,Club Verde,28,60
+14,Jorge Delgado,MED,Club Rojo,14,24
+15,Nicolás Lozano,DEF,Club Verde,9,6
+16,Iván Gutiérrez,DEL,Club Azul,104,87
+17,Rodrigo Ibáñez,DEF,Club Rojo,132,141
+18,Pedro Moya,MED,Club Azul,14,21
+19,Arnau León,POR,Club Azul,5,22
+20,Luka Gallardo,DEF,Club Rojo,8,12

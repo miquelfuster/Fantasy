@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 from urllib.error import URLError
 from urllib.parse import urlencode
 import json
+from tempfile import NamedTemporaryFile
 
 BASE = "https://fantasy-api.llt-services.com/api"
 CACHE = Path(__file__).resolve().parents[1] / ".fantasy-cache" / "market.json"
@@ -27,6 +28,8 @@ class Footballer:
     status: str = "desconocido"
     opponent: str | None = None
     venue: str | None = None
+
+    history: tuple[tuple[int, int], ...] = ()  # jornadas observadas, en orden cronológico
 
     def projection(self):
         """Estimación transparente: 60% media, 40% últimas 5 jornadas disponibles."""
@@ -88,9 +91,31 @@ def _entries(payload, keys):
     raise ValueError("La fuente ha cambiado de formato o no contiene un catálogo.")
 
 
+def _matchweeks(player, target_week):
+    """Only dated observations before the target. Conflicting scores are unknown."""
+    scores = {}
+    for field in ("weekPoints", "lastStats"):
+        rows = player.get(field)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            number = _optional_int(row.get("weekNumber"))
+            if number is None or not 1 <= number <= 38 or (target_week and number >= target_week):
+                continue
+            for key in ("totalPoints", "points", "weekPoints"):
+                value = _optional_int(row.get(key))
+                if value is not None:
+                    scores.setdefault(number, set()).add(value)
+                    break
+    return tuple(sorted((n, next(iter(values))) for n, values in scores.items() if len(values) == 1))
+
+
 def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura pública", captured_at=None,
                   calendar=None, week=None):
     """No sustituye campos ausentes por puntos o precios inventados."""
+    week = _optional_int(week)
     lookup = {}
     if teams is not None:
         for team in _entries(teams, ("teams","elements")):
@@ -141,21 +166,12 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
                 raise ValueError()
             points = _optional_int(p.get("points"))
             average = _average(p.get("averagePoints"))
-            if points is None and average is None:
-                # Jugador real, pero no se puede optimizar sin puntuación.
-                pass
-            recent = {}
-            for stat in p.get("lastStats") or []:
-                if isinstance(stat,dict):
-                    week = _optional_int(stat.get("weekNumber"))
-                    value = _optional_int(stat.get("totalPoints",stat.get("points",stat.get("weekPoints"))))
-                    if week is not None and 1<=week<=38 and value is not None:
-                        recent[week]=value
+            history = _matchweeks(p, week)
             rival,venue=fixtures.get(str(team.get("id",p.get("teamId"))),
                                       fixtures.get(club,(None,None)))
             record = Footballer(pid,name.strip(),club.strip(),pos,price,points,average,
-                                tuple(sorted(recent.items(),reverse=True)[:5]),
-                                str(p.get("playerStatus") or "desconocido"),rival,venue)
+                                tuple(reversed(history[-5:])),
+                                str(p.get("playerStatus") or "desconocido"),rival,venue,history)
             if pid in result and result[pid]!=record:
                 raise RuntimeError("La fuente contiene identificadores duplicados incompatibles.")
             result[pid]=record
@@ -210,10 +226,15 @@ def fetch_catalog(cache=CACHE):
         raise ValueError("La fuente no proporcionó puntuaciones de la temporada.")
     if cache is not None:
         cache.parent.mkdir(parents=True,exist_ok=True)
-        tmp = cache.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"captured_at":catalog.captured_at,"players":payload,"teams":teams,"calendar":calendar,"week":week},
-                                  ensure_ascii=False),encoding="utf-8")
-        tmp.replace(cache)
+        with NamedTemporaryFile(dir=cache.parent, delete=False) as handle:
+            tmp = Path(handle.name)
+        try:
+            tmp.write_text(json.dumps({"captured_at": catalog.captured_at, "players": payload,
+                                       "teams": teams, "calendar": calendar, "week": week},
+                                      ensure_ascii=False), encoding="utf-8")
+            tmp.replace(cache)
+        finally:
+            tmp.unlink(missing_ok=True)
     return catalog
 
 

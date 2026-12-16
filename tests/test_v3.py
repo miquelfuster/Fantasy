@@ -94,7 +94,7 @@ def test_squad_roundtrip(tmp_path):
 def test_temporal_validation_uses_past_only():
     p=Footballer(1,"A","C","POR",1,100,10000,((4,8),(3,4),(2,2),(1,0)),"ok")
     rows=validate_recent((p,))
-    assert len(rows)==3 and all(r["Predicciones"]==2 for r in rows)
+    assert len(rows)==4 and all(r["Predicciones"]==2 for r in rows)
     assert score(p,"Forma reciente")==480
     assert validate_recent((Footballer(2,"B","C","POR",1,0,0,((5,1),(3,2),(1,4))),))==[]
 
@@ -105,3 +105,18 @@ def test_brute_only_enumerates_legal_position_counts():
     assert brute_force.combination_count(problem)==36
     r=brute_force.solve(problem)
     assert r.status=="optimal" and r.nodes_explored==36
+
+
+def test_week_points_order_conflict_target_and_rmse():
+    from fantasy.catalog import parse_catalog
+    row = {"id": 8, "positionId": 1, "nickname": "Test", "marketValue": 10, "team": {"name": "Club"},
+           "weekPoints": [{"weekNumber": w, "points": v} for w, v in
+                          [(7, 42), (1, 0), (3, 5), (2, -2), (4, 9), (6, 99)]],
+           "lastStats": [{"weekNumber": 4, "totalPoints": 11}]}
+    catalog = parse_catalog([row], week=6)
+    assert catalog.week == 6
+    assert catalog.players[0].history == ((1, 0), (2, -2), (3, 5))
+    results = validate_recent(catalog.players, 3, 3)
+    assert results[0]["Predicciones"] == 1
+    assert results[0]["RMSE"] == results[0]["MAE"] == 6
+    assert results[0]["Sesgo"] == -6

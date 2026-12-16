@@ -88,33 +88,6 @@
 .race-track { height: 5px; background: var(--rule); }
 .race-track i { display: block; height: 100%; background: var(--green); }
 
-/* Geometría de la alineación existente, independiente del laboratorio histórico. */
-.panel-top { display: flex; align-items: center; justify-content: space-between; padding: .7rem 0; }
-.panel-top h2,.panel-top p { margin: 0; padding: 0; }
-.panel-top p,.formation-label { font: .78rem var(--mono); }
-.pitch { position: relative; background: var(--green); color: var(--paper); overflow: hidden; }
-.pitch-markings { position: absolute; inset: 5%; border: 1px solid var(--paper); opacity: .7; }
-.pitch-markings i { position: absolute; display: block; }
-.halfway { top: 50%; width: 100%; border-top: 1px solid; }
-.center-circle { top: 50%; left: 50%; width: 15%; aspect-ratio: 1; border: 1px solid;
-  border-radius: 50%; transform: translate(-50%,-50%); }
-.box-area,.goal-area { left: 50%; transform: translateX(-50%); width: 40%; height: 17%; border: 1px solid; }
-.goal-area { width: 18%; height: 7%; }
-.box-top,.goal-top { top: -1px; }
-.box-bottom,.goal-bottom { bottom: -1px; }
-.pitch-lineup { position: relative; display: grid; grid-template-rows: repeat(4,1fr);
-  min-height: 430px; padding: .6rem 2%; }
-.pitch-row { display: flex; justify-content: center; align-items: center; list-style: none;
-  gap: .3rem; padding: 0; margin: 0; }
-.pitch-player { display: grid; min-width: 0; max-width: 6rem; flex: 1; text-align: center;
-  font-size: .76rem; overflow-wrap: anywhere; }
-.pitch-name { font-weight: bold; }
-.player-dot { width: fit-content; margin: auto; padding: .1rem .25rem;
-  border: 1px solid var(--paper); background: var(--ink); }
-.v2-club,.pitch-value { font-size: .68rem; }
-.pitch-value { display: grid; font-family: var(--mono); }
-.new-signing { border-bottom: 3px double var(--keeper); }
-
 @media (max-width: 740px) {
   .stMainBlockContainer { padding: .8rem .85rem 2.5rem; }
   .st-key-mast > [data-testid="stHorizontalBlock"] { gap: .5rem; }
@@ -129,7 +102,6 @@
   .page-heading p { font-size: .9rem; }
   .round-label { padding-left: .5rem; }
   .scout-board,.race-row { gap: .5rem; }
-  .pitch-lineup { min-height: 375px; }
 }
 
 
@@ -185,7 +157,6 @@
 .race-primary .race-track i { background: var(--green); }
 .race-timeout .race-track i { background: repeating-linear-gradient(135deg,#a63d2f 0 2px,#e6d3c7 2px 5px); }
 .race-skipped .race-track { background: none; }
-.signing-label { font: .62rem var(--mono); color: var(--keeper); }
 @media(max-width:740px) {
   .st-key-lineup_statistics [data-testid="stHorizontalBlock"],
   .st-key-transfer_statistics [data-testid="stHorizontalBlock"] {
@@ -196,4 +167,60 @@
   .stApp [data-testid="stMetricValue"] > div { font-size: 1.1rem; }
   .race-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .45rem; }
   .race-row > div:first-child { grid-column: 1 / -1; }
+}
+
+/* Fase C: pizarra táctica, geometría de campo y fichas por posición. */
+.tactical-board { container-type:inline-size; min-width:0; border-top:2px solid var(--ink); }
+.tactical-header { display:flex; justify-content:space-between; align-items:flex-start; gap:.7rem; padding:.7rem 0 .85rem; }
+.tactical-header h2 { margin:.12rem 0 .35rem; padding:0; font:700 clamp(1.6rem,5cqw,2.4rem)/1.04 var(--display); text-transform:uppercase; color:var(--green); }
+.tactical-header small { display:block; font:.64rem var(--mono); color:var(--muted); letter-spacing:.06em; }
+.tactical-formation { text-align:right; flex:none; border-left:1px solid var(--rule); padding-left:.65rem; }
+.tactical-formation strong { font:700 clamp(1.8rem,6cqw,2.7rem)/1 var(--display); color:var(--green); }
+.tactical-field { position:relative; isolation:isolate; overflow:hidden; background:var(--green); color:var(--paper); border:1px solid var(--green); }
+.tactical-stripes { position:absolute; inset:0; display:grid; grid-template-rows:repeat(10,1fr); pointer-events:none; z-index:-2; }
+.tactical-stripes i:nth-child(even) { background:#204A33; }
+.tactical-lines { position:absolute; inset:3% 3.5%; border:1px solid #E5E5D2; opacity:.72; z-index:-1; pointer-events:none; }
+.tactical-lines i { position:absolute; display:block; }
+.tactical-half { top:50%; width:100%; border-top:1px solid #E5E5D2; }
+.tactical-circle { top:50%; left:50%; width:28%; aspect-ratio:1; border:1px solid #E5E5D2; border-radius:50%; transform:translate(-50%,-50%); }
+.tactical-spot { left:50%; width:4px; height:4px; border-radius:50%; background:#E5E5D2; transform:translate(-50%,-50%); }
+.tactical-spot.center { top:50%; }
+.tactical-spot.north { top:11%; }
+.tactical-spot.south { top:89%; }
+.tactical-box,.tactical-six,.tactical-goal { left:50%; transform:translateX(-50%); border:1px solid #E5E5D2; }
+.tactical-box { width:59%; height:16%; }
+.tactical-six { width:27%; height:5.5%; }
+.tactical-goal { width:11%; height:2%; background:#E5E5D21A; }
+.tactical-box.north,.tactical-six.north { top:-1px; }
+.tactical-box.south,.tactical-six.south { bottom:-1px; }
+.tactical-goal.north { bottom:100%; }
+.tactical-goal.south { top:100%; }
+.tactical-lineup { display:grid; grid-template-rows:repeat(4,minmax(112px,1fr)); gap:0; min-height:clamp(470px,98cqw,630px); padding:1.6rem 2.5%; }
+.tactical-row { display:flex; justify-content:center; align-items:center; gap:clamp(2px,1.1cqw,9px); padding:0!important; margin:0!important; list-style:none!important; min-width:0; }
+.pos-por { --pos:var(--keeper); --pos-ink:var(--ink); }
+.pos-def { --pos:var(--defender); --pos-ink:#fff; }
+.pos-med { --pos:var(--midfielder); --pos-ink:var(--ink); }
+.pos-del { --pos:var(--forward); --pos-ink:var(--paper); }
+.tactical-player { flex:0 1 112px; max-width:112px; min-width:0; margin:0!important; display:grid; justify-items:center; gap:.2rem; text-align:center; }
+.tactical-marker { position:relative; display:grid; justify-items:center; gap:.15rem; }
+.tactical-disc { display:grid; place-items:center; width:clamp(28px,8cqw,43px); aspect-ratio:1; border-radius:50%; border:2px solid var(--paper); background:var(--pos); color:var(--pos-ink); font:700 clamp(.9rem,3.8cqw,1.35rem)/1 var(--display); }
+.tactical-player.is-signing .tactical-disc { outline:2px solid var(--keeper); outline-offset:3px; }
+.tactical-pos { color:var(--paper); font: .61rem/1 var(--mono); letter-spacing:.04em; }
+.tactical-signing { font:700 .61rem/1.1 var(--body); color:var(--ink); background:var(--keeper); padding:1px 3px; }
+.tactical-nameplate { display:grid; gap:2px; min-width:0; width:100%; background:#142D20; padding:.28rem .12rem .32rem; border-top:2px solid var(--pos); }
+.tactical-nameplate strong { font:700 clamp(.75rem,2.65cqw,1.02rem)/1.02 var(--display); color:var(--paper); text-transform:uppercase; overflow-wrap:anywhere; }
+.tactical-club { font:clamp(.53rem,1.7cqw,.7rem)/1.1 var(--body); color:#D7E1D2; overflow-wrap:anywhere; }
+.tactical-values { display:flex; flex-wrap:wrap; gap:.14rem .35rem; justify-content:center; align-items:center; font:clamp(.55rem,1.65cqw,.71rem)/1.2 var(--mono); color:var(--paper); }
+.tactical-values b { font-weight:400; color:#F2D997; }
+.tactical-legend { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .85rem; padding:.55rem 0; border-bottom:1px solid var(--rule); font:.66rem var(--mono); color:var(--muted); }
+.tactical-legend span { display:inline-flex; align-items:center; gap:.24rem; }
+.tactical-legend i { width:9px; height:9px; background:var(--pos); border-radius:50%; border:1px solid #6B7068; }
+.legend-signing { color:var(--green); }
+@container (max-width:440px) {
+  .tactical-lineup { min-height:470px; padding:1.1rem 1.5%; grid-template-rows:repeat(4,minmax(110px,1fr)); }
+  .tactical-row { gap:3px; }
+  .tactical-values { display:grid; gap:1px; font-size:.58rem; }
+  .tactical-nameplate strong { font-size:.77rem; }
+  .tactical-club { font-size:.55rem; }
+  .tactical-player { flex-basis:88px; }
 }

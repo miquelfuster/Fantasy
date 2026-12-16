@@ -17,6 +17,7 @@ from fantasy.scenarios import random_squad, balanced_sample, legal_combinations,
 from fantasy.lab import GUIDE, EXPLAIN, ORDER, compare, summarize
 
 from ui.editorial import catalogue_line, masthead, page_heading, stylesheet, state_chip, editorial_table
+from ui.tactical import pitch_markup
 OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados", "Forma reciente":"Forma reciente ponderada"}
 STATUS={"optimal":"Óptimo certificado","feasible":"Factible","timeout":"Límite alcanzado","infeasible":"Inviable","skipped":"Omitido"}
 POSITIONS=("POR","DEF","MED","DEL")
@@ -35,26 +36,7 @@ def label(p):
 
 
 def pitch(lineup, objective, title='Tu mejor once', new_ids=()):
-    rows=[]
-    for pos in reversed(POSITIONS):
-        cards=[]
-        for p in lineup.players:
-            if p.position!=pos:
-                continue
-            initials="".join(word[0].upper() for word in p.name.split()[:2])
-            club=escape(p.club)
-            marker = '<span class="signing-label">Fichaje</span>' if p.id in new_ids else ""
-            cards.append(f'<li class="pitch-player">{marker}<span class="player-dot v2-shirt{" new-signing" if p.id in new_ids else ""}">{escape(initials)}</span>'
-                         f'<span class="pitch-name">{escape(p.name)}</span><span class="v2-club">{club}</span>'
-                         f'<span class="pitch-value"><span>{p.price/1e6:.2f} M€</span>'
-                         f'<span class="pitch-points">{points(score(p,objective))} pts</span></span></li>')
-        rows.append(f'<ul class="pitch-row" aria-label="{pos}">'+ "".join(cards)+"</ul>")
-    st.html('<section class="optim-panel pitch-panel"><header class="panel-top"><div><h2>'+escape(title)+'</h2>'
-            '<p>'+state_chip(lineup.status,STATUS[lineup.status])+'</p></div><span class="formation-label">'+lineup.formation+'</span></header>'
-            '<div class="pitch"><div class="pitch-markings" aria-hidden="true"><i class="halfway"></i>'
-            '<i class="center-circle"></i><i class="box-area box-top"></i><i class="box-area box-bottom"></i>'
-            '<i class="goal-area goal-top"></i><i class="goal-area goal-bottom"></i></div>'
-            '<div class="pitch-lineup">'+"".join(rows)+"</div></div></section>")
+    st.html(pitch_markup(lineup, objective, title, new_ids))
 
 
 def csv_lineup(lineup,objective):

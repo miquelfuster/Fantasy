@@ -43,3 +43,7 @@ La revisión de cada fase incluye capturas de navegador en escritorio y móvil. 
 ## Fase B — componentes estadísticos
 
 La versión integrada conserva las funcionalidades V4 y sus pruebas. Las métricas nativas mantienen sus rótulos y valores accesibles, con una franja editorial adaptable a dos columnas en móvil. Las cifras de conciliación siguen en euros exactos. El estado del once mostrado se distingue del certificado global. Los chips tienen texto y color semántico; las barras del laboratorio diferencian búsqueda interrumpida y omisión. Las tablas nativas preservan ordenación e interactividad y configuran formatos numéricos sin alterar los datos ni los CSV. El campo definitivo y la reorganización de las pantallas se reservan para las fases C–F.
+
+## Fase C — pizarra táctica
+
+La alineación principal, las dos pizarras de comparación y el plan alternativo reutilizan `ui/tactical.py`. La geometría del campo se construye con diez franjas discretas, áreas, porterías, línea central y puntos de penalti. Cada ficha tiene color de posición, siglas, nombre completo, club, importe resumido y puntuación del objetivo. El valor exacto permanece en la descripción de la ficha y las tablas. Los nuevos fichajes llevan doble contorno ámbar y una etiqueta textual. Las reglas adaptativas dependen del ancho disponible de cada pizarra, también cuando se muestran dos campos en paralelo. Se preservan las formaciones, certificados y cálculos de V4.

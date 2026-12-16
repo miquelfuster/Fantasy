@@ -1,0 +1,52 @@
+name: Minimal runtime validation
+on:
+  push:
+    branches: [feature/minimal-production]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - name: Verify the minimal application in isolation
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from streamlit.testing.v1 import AppTest
+          from fantasy.catalog import Catalogue, Footballer, fetch_catalog
+          from fantasy.optimizer import FORMATIONS
+          for name in ("tests", "data", "benchmarks", "requirements-dev.txt", "data_loader.py"):
+              assert not Path(name).exists(), name
+          try:
+              catalog = fetch_catalog(cache=None)
+              assert len(catalog.players) >= 11
+              print("LIVE_CATALOG_OK", len(catalog.players), len({p.club for p in catalog.players}))
+          except (ValueError, OSError) as exc:
+              print("LIVE_CATALOG_UNAVAILABLE", str(exc))
+              players = tuple(Footballer(i+1, f"Prueba {i}", "Club", pos, (i+1)*100003, i, i*100, (), "ok")
+                              for i,pos in enumerate(["POR","DEF","MED","DEL"]*8))
+              catalog = Catalogue(players, "Datos de prueba (no reales)", "No aplicable")
+          app = AppTest.from_file("app.py", default_timeout=45)
+          app.session_state["real_catalogue"] = catalog
+          app.run()
+          assert not app.exception
+          def click(label):
+              next(b for b in app.button if b.label == label).click().run(timeout=45)
+              assert not app.exception, label
+          click("Calcular mejor once")
+          click("Mi equipo")
+          click("Generar equipo aleatorio")
+          click("Optimizar mi equipo")
+          assert app.session_state["v2_result"][1][0] is not None
+          click("Mercado")
+          click("Análisis algorítmico")
+          click("Comparar cinco algoritmos")
+          assert len(app.session_state["five_methods"][1]) == 5
+          print("MINIMAL_RUNTIME_OK four pages, no development directories")
+          PY

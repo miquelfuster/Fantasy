@@ -21,11 +21,11 @@ GUIDANCE = {
 }
 
 
-def route_guide(page: str, active: int = 0) -> str:
+def route_guide(page: str, active: int | None = None) -> str:
     steps = FLOWS[page]
     parts = []
     for i, step in enumerate(steps):
-        state = " is-current" if i == active else " is-past" if i < active else ""
+        state = " is-current" if i == active else " is-past" if active is not None and i < active else ""
         current = ' aria-current="step"' if i == active else ""
         parts.append(f'<li class="guide-step{state}"{current}><span>{i+1:02d}</span><b>{escape(step)}</b></li>')
     title, description = GUIDANCE[page]
@@ -97,6 +97,8 @@ def lab_takeaway(results: Mapping, diagnosis: Mapping) -> str:
     sentences = []
     if diagnosis["conflict"]:
         sentences.append("Se han detectado resultados incompatibles. Revisa los detalles antes de sacar conclusiones.")
+    elif diagnosis["infeasible"]:
+        sentences.append("El presupuesto y las restricciones no permiten completar el once. Cambia las condiciones para probar un escenario factible.")
     else:
         completed = [(name, elapsed) for name, (r, elapsed) in results.items()
                      if r.status in ("optimal", "feasible") and r.score is not None]

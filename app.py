@@ -191,7 +191,7 @@ def player_row(p,objective):
             "Estado (fuente)":p.status}
 
 
-def catalogue_page(players,objective,market=True,search_slot=None):
+def catalogue_page(players,objective,market=True,search_slot=None,route_slot=None):
     import unicodedata
     def normalize(s):
         return "".join(c for c in unicodedata.normalize("NFKD",s.casefold()) if not unicodedata.combining(c))
@@ -214,7 +214,7 @@ def catalogue_page(players,objective,market=True,search_slot=None):
     left,right,reset=st.columns([1.3,1,1],vertical_alignment="center")
     maximum=None
     def reset_market():
-        for key in ("market_search","market_pos","market_club","market_status","market_cap","market_order"):
+        for key in ("market_search","market_pos","market_club","market_status","market_cap","market_order","market_maximum"):
             st.session_state.pop(key,None)
     with reset:
         st.button("Limpiar filtros",on_click=reset_market,width="stretch")
@@ -223,7 +223,7 @@ def catalogue_page(players,objective,market=True,search_slot=None):
     with right:
         cap=st.checkbox("Limitar precio de fichaje",key="market_cap")
         if cap:
-            maximum=round(Decimal(str(st.number_input("Precio máximo (M€)",min_value=0.,value=100.,step=.5)))*1_000_000)
+            maximum=round(Decimal(str(st.number_input("Precio máximo (M€)",min_value=0.,value=100.,step=.5,key="market_maximum")))*1_000_000)
             candidates=[p for p in candidates if p.price<=maximum]
     def merit(p):
         s=score(p,objective)
@@ -247,6 +247,8 @@ def catalogue_page(players,objective,market=True,search_slot=None):
         byid={p.id:p for p in candidates}
         chosen=st.multiselect("Comparar fichajes (máximo cuatro)",list(byid),
                               format_func=lambda i:label(byid[i]),max_selections=4,placeholder="Selecciona futbolistas")
+        if route_slot is not None:
+            route_slot.html(route_guide("Mercado",2 if chosen else 1))
         if chosen:
             st.html(scout_profiles([byid[i] for i in chosen],objective))
             with st.expander("Estadísticas completas de los seleccionados"):
@@ -259,6 +261,9 @@ def catalogue_page(players,objective,market=True,search_slot=None):
                                   st.session_state.get("practice_seed", "Mercado"))
                 st.session_state["squad_missing"] = missing
                 st.success("Jugadores añadidos. Abre Mi equipo para trabajar con la simulación.")
+            if "practice_seed" in st.session_state and st.button("Abrir plantilla de simulación",width="stretch"):
+                st.session_state["active_page"]="Mi equipo"
+                st.rerun()
             values={byid[i].name+" · "+str(i):score(byid[i],objective)/100
                     for i in chosen if score(byid[i],objective) is not None}
             series = [{"Jornada": w, "Puntos": v, "Jugador": byid[i].name + " · " + str(i)}
@@ -275,7 +280,7 @@ def sample_catalogue(players,formation,objective,size,seed=42):
     return balanced_sample(players,formation,objective,size,seed)
 
 
-def analysis_page(players,objective,identity):
+def analysis_page(players,objective,identity,route_slot=None):
     st.html(section_label("01", "El problema", "Cinco estrategias sobre exactamente la misma muestra de futbolistas."))
     st.html('<div class="lab-problem"><div><small>OBJETIVO</small><strong>Máximos puntos</strong><span>Maximizar la suma de las puntuaciones de los seleccionados.</span></div>'
             '<div><small>RESTRICCIONES</small><strong>11 plazas</strong><span>Cuotas por posición y coste total no superior al presupuesto.</span></div>'
@@ -311,6 +316,8 @@ def analysis_page(players,objective,identity):
             results=compare(sample,budget,formation,objective,limit)
         st.session_state["five_methods"]=(key,results)
     saved=st.session_state.get("five_methods")
+    if route_slot is not None:
+        route_slot.html(route_guide("Análisis algorítmico",2 if saved and saved[0]==key else 0))
     if saved and saved[0]==key:
         results=saved[1]
         diagnosis=summarize(results)
@@ -644,7 +651,8 @@ def main():
                    "Mercado":"Encuentra y compara posibles fichajes.",
                    "Análisis algorítmico":"Compara cinco métodos con una misma muestra de futbolistas reales."}
     page_heading(page, introductions[page], catalog.week)
-    st.html(route_guide(page))
+    route_slot=st.empty()
+    route_slot.html(route_guide(page))
     objectives=[o for o in OBJECTIVES if any(score(p,o) is not None for p in players)]
     if not objectives:
         st.error("No hay puntuaciones utilizables en este catálogo.")
@@ -664,10 +672,10 @@ def main():
                                           "da más peso a las últimas jornadas. Sin historial reciente, "
                                           "ambas usan la media de temporada.")
     if page=="Mercado":
-        catalogue_page(players,objective,True,search_slot)
+        catalogue_page(players,objective,True,search_slot,route_slot)
         return
     if page=="Análisis algorítmico":
-        analysis_page(players,objective,identity)
+        analysis_page(players,objective,identity,route_slot)
         scaling_page(players,objective,identity)
         st.html(section_label("05", "Validación de los puntos esperados", "La optimización depende de la calidad de la puntuación que recibe."))
         with st.expander("Validación histórica de las estimaciones"):
@@ -751,7 +759,8 @@ def main():
     st.html(scenario_ticket(formation,OBJECTIVES[objective],len(byid)-len(excluded),capital_label,len(locked),len(excluded),personal=transfer))
     if page=="Mi equipo":
         st.html(section_label("03", "Ejecutar optimización", "Se respeta la formación, las restricciones y el capital disponible."))
-    if st.button(action,type="primary",width="stretch",disabled=(keep_all and len(current)-len(settings["reserves"])>11) or (page=="Mi equipo" and bool(st.session_state.get("squad_missing")))):
+    blocked=(keep_all and len(current)-len(settings["reserves"])>11) or (page=="Mi equipo" and bool(st.session_state.get("squad_missing")))
+    if st.button(action,type="primary",width="stretch",disabled=blocked):
         st.session_state.pop("v2_result",None)
         try:
             with st.spinner("Buscando el once de mayor puntuación…"):
@@ -767,7 +776,10 @@ def main():
         except (ValueError,RuntimeError) as exc:
             st.error(str(exc))
     saved=st.session_state.get("v2_result")
-    if not saved or saved[0]!=scenario:
+    route_slot.html(route_guide(page,2 if saved and saved[0]==scenario else (1 if current and page=="Mi equipo" else 0)))
+    if blocked:
+        st.html(empty_note("Revisa tu plantilla antes de continuar", "Resuelve los avisos de jugadores sin datos o suplentes protegidos para activar el cálculo."))
+    elif not saved or saved[0]!=scenario:
         st.html(empty_note("Todo listo para calcular" if not saved else "Configuración modificada",
                            "Pulsa "+action+" para obtener el resultado de estas condiciones. El cálculo no se ejecuta al cambiar los controles."))
     if saved and saved[0]==scenario:

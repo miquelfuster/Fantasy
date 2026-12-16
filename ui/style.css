@@ -408,3 +408,7 @@
  .method-strip>div:nth-child(odd) { border-left:0; }
  .method-strip>div:nth-child(n+3) { border-top:1px solid var(--rule); }
 }
+
+.guide-step.is-past { border-top-color:#88A38D; }
+.guide-step.is-past span { color:var(--green); }
+.guide-step.is-current { background:#E4E9DC; }

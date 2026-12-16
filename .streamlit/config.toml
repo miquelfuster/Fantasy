@@ -2,8 +2,12 @@
 toolbarMode = "minimal"
 
 [theme]
-base = "dark"
-primaryColor = "#f4c76d"
-backgroundColor = "#101820"
-secondaryBackgroundColor = "#1d2c37"
-textColor = "#f4f2e9"
+base = "light"
+primaryColor = "#17402B"
+backgroundColor = "#F2EFE6"
+secondaryBackgroundColor = "#F2EFE6"
+textColor = "#14201A"
+borderColor = "#D9D4C5"
+baseRadius = "2px"
+buttonRadius = "2px"
+showWidgetBorder = true

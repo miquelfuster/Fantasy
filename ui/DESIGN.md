@@ -36,7 +36,7 @@ Los controles relacionados comparten fila en escritorio. En móvil conservan su 
 
 ## Implementación y revisión
 
-La aplicación principal obtiene su tema de `.streamlit/config.toml` y su diseño de `ui/style.css`. El laboratorio histórico sigue usando `ui/styles.css`. Las familias se sirven con el programa y los componentes HTML escapan los valores del catálogo. La navegación, el foco y las acciones de cálculo utilizan los controles de Streamlit.
+La aplicación principal obtiene su tema de `.streamlit/config.toml` y su diseño de `ui/style.css`. La interfaz histórica y sus estilos se conservan únicamente en el historial de Git. Las familias se sirven con el programa y los componentes HTML escapan los valores del catálogo. La navegación, el foco y las acciones de cálculo utilizan los controles de Streamlit.
 
 La revisión de cada fase incluye capturas de navegador en escritorio y móvil. La referencia de partida es `281b49f` en la rama visual. Los cambios de filtros invalidan la presentación de un resultado anterior y cada búsqueda conserva su botón de ejecución.
 

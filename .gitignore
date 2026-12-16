@@ -16,3 +16,7 @@ browser-check/
 
 # Instantáneas locales de datos Fantasy (no redistribuir)
 .fantasy-cache/
+
+# Resultados generados de experimentos locales
+benchmarks/*.csv
+benchmarks/*.metadata.txt

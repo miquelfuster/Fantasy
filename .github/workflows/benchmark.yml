@@ -1,10 +1,6 @@
 name: Reproducible benchmark study
 on:
   workflow_dispatch:
-  push:
-    branches: ["feature/complete-mvp"]
-    paths:
-      - ".github/workflows/benchmark.yml"
 permissions:
   contents: read
 jobs:

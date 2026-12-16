@@ -2,7 +2,6 @@
 from decimal import Decimal
 from hashlib import sha256
 from html import escape
-from pathlib import Path
 import random
 from io import StringIO
 import csv
@@ -17,7 +16,8 @@ from fantasy.forecast import validate_recent
 from fantasy.scenarios import random_squad, balanced_sample, legal_combinations, budget_for_experiment
 from fantasy.lab import EXPLAIN, ORDER, compare, summarize
 
-ROOT=Path(__file__).resolve().parent
+from ui.editorial import catalogue_line, masthead, page_heading, stylesheet
+
 OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados", "Forma reciente":"Forma reciente ponderada"}
 STATUS={"optimal":"Óptimo certificado","feasible":"Factible","timeout":"Límite alcanzado","infeasible":"Inviable","skipped":"Omitido"}
 POSITIONS=("POR","DEF","MED","DEL")
@@ -365,8 +365,7 @@ def get_catalogue():
         a,b=st.columns([3,1],vertical_alignment="center")
         with a:
             if catalog:
-                week=f" · J{catalog.week}" if catalog.week is not None else ""
-                st.caption(f"{catalog.source} · {len(catalog.players)} jugadores · {len({p.club for p in catalog.players})} clubes{week} · Consulta: {catalog.captured_at}")
+                st.html(catalogue_line(catalog))
             else:
                 st.caption("LaLiga Fantasy · Sin datos disponibles")
         with b:
@@ -527,13 +526,14 @@ def squad_settings(players,objective):
 
 
 def main():
-    st.set_page_config(page_title="Fantasy Optimizer",page_icon="⚽",layout="wide")
-    st.html(ROOT/"ui"/"styles.css")
-    st.html(ROOT/"ui"/"fantasy_v2.css")
-    st.html(ROOT/"ui"/"matchday.css")
-    st.html('<div class="optim-brand"><div class="brand-name"><span class="brand-mark"></span>Fantasy Optimizer</div>'
-            '<span class="demo-label">MATCHDAY STUDIO / NO OFICIAL</span></div>')
-    page=navigation()
+    st.set_page_config(page_title="Fantasy Optimizer", layout="wide")
+    st.html(stylesheet())
+    with st.container(key="mast"):
+        brand, sections = st.columns([1, 2], vertical_alignment="center")
+        with brand:
+            masthead()
+        with sections:
+            page = navigation()
     catalog=get_catalogue()
     players=catalog.players
     identity=sha256(repr(catalog).encode()).hexdigest()
@@ -542,19 +542,23 @@ def main():
                    "Jugadores":"Explora el catálogo de futbolistas de LaLiga Fantasy.",
                    "Mercado":"Encuentra y compara posibles fichajes.",
                    "Análisis algorítmico":"Compara cinco métodos con una misma muestra de futbolistas reales."}
-    chapter={"Mi equipo":"01 / DIRECCIÓN DEPORTIVA","Optimizador":"02 / PIZARRA TÁCTICA","Mercado":"03 / SCOUTING","Análisis algorítmico":"04 / LABORATORIO"}
-    st.html('<header class="optim-hero"><div class="edition-kicker">'+chapter[page]+'</div><h1>'+escape(page)+'</h1>'
-            '<p>'+escape(introductions[page])+'</p><div class="hero-lines" aria-hidden="true"></div></header>')
+    page_heading(page, introductions[page], catalog.week)
     objectives=[o for o in OBJECTIVES if any(score(p,o) is not None for p in players)]
     if not objectives:
         st.error("No hay puntuaciones utilizables en este catálogo.")
         st.stop()
-    objective=st.selectbox("Objetivo de puntuación",objectives,format_func=lambda o:OBJECTIVES[o])
-    if objective=="Estimación":
-        with st.expander("Cómo se estima la puntuación"):
-            st.caption("60 % media de la temporada y 40 % media de hasta cinco jornadas disponibles; si no hay forma reciente, se usa la media. Modelo propio, no predicción oficial. Los rivales y bajas no se convierten en ajustes sin calibración.")
-    if objective=="Forma reciente":
-        st.caption("Media ponderada de las últimas jornadas disponibles: más peso a las recientes. Sin historial reciente, se utiliza la media de temporada.")
+    with st.container(key="score_settings"):
+        if page == "Optimizador":
+            scoring, finances, tactics = st.columns([1.25, 1, 1], gap="medium")
+        else:
+            scoring = st.container()
+        with scoring:
+            objective = st.selectbox("Objetivo de puntuación", objectives,
+                                     format_func=lambda o: OBJECTIVES[o],
+                                     help="Estimación combina un 60 % de media de temporada y un 40 % "
+                                          "de las últimas cinco jornadas disponibles. Forma reciente "
+                                          "da más peso a las últimas jornadas. Sin historial reciente, "
+                                          "ambas usan la media de temporada.")
     if page=="Mercado":
         catalogue_page(players,objective,True)
         return
@@ -586,17 +590,18 @@ def main():
         available=current if owned else players
         formation=st.selectbox("Formación",("Automática",*FORMATIONS),key="owned_formation")
     else:
-        a,b=st.columns(2)
-        with a:
-            unlimited=st.checkbox("Sin límite salarial",value=False)
+        with tactics:
+            formation = st.selectbox("Formación", ("Automática", *FORMATIONS))
+        with finances:
+            price_field = st.empty()
+            unlimited = st.checkbox("Sin límite salarial", value=False)
             if unlimited:
-                budget=None
-                st.caption("Se eligen los futbolistas con más puntos en cada posición, sin importar su precio.")
+                budget = None
+                st.caption("El once se elige por puntos en cada posición.")
             else:
-                amount=st.number_input("Presupuesto (M€)",min_value=0.,max_value=10000.,value=100.,step=1.,format="%.6f")
-                budget=round(Decimal(str(amount))*1_000_000)
-        with b:
-            formation=st.selectbox("Formación",("Automática",*FORMATIONS))
+                amount = price_field.number_input("Presupuesto (M€)", min_value=0., max_value=10000.,
+                                         value=100., step=1., format="%.6f")
+                budget = round(Decimal(str(amount))*1_000_000)
         available=players
     if not owned:
         with st.expander("Filtros y restricciones"):

@@ -1,4 +1,4 @@
-"""Fantasy Optimizer 2.0: optimizador, plantilla y mercado separados del laboratorio."""
+"""Fantasy Optimizer · planificación de plantillas y laboratorio algorítmico."""
 from decimal import Decimal
 from hashlib import sha256
 from html import escape
@@ -15,7 +15,7 @@ from fantasy.transfers import transfer_budget, optimize_transfers, build_transfe
 from fantasy.squad import encode_squad, decode_squad, read_squad, write_squad
 from fantasy.forecast import validate_recent
 from fantasy.scenarios import random_squad, balanced_sample, legal_combinations, budget_for_experiment
-from fantasy.lab import EXPLAIN, ORDER, compare, summarize
+from fantasy.lab import GUIDE, EXPLAIN, ORDER, compare, summarize
 
 ROOT=Path(__file__).resolve().parent
 OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados", "Forma reciente":"Forma reciente ponderada"}
@@ -44,7 +44,8 @@ def pitch(lineup, objective, title='Tu mejor once', new_ids=()):
                 continue
             initials="".join(word[0].upper() for word in p.name.split()[:2])
             club=escape(p.club)
-            cards.append(f'<li class="pitch-player"><span class="player-dot v2-shirt{" new-signing" if p.id in new_ids else ""}">{escape(initials)}</span>'
+            marker = '<span class="signing-label">Fichaje</span>' if p.id in new_ids else ""
+            cards.append(f'<li class="pitch-player">{marker}<span class="player-dot v2-shirt{" new-signing" if p.id in new_ids else ""}">{escape(initials)}</span>'
                          f'<span class="pitch-name">{escape(p.name)}</span><span class="v2-club">{club}</span>'
                          f'<span class="pitch-value"><span>{p.price/1e6:.2f} M€</span>'
                          f'<span class="pitch-points">{points(score(p,objective))} pts</span></span></li>')
@@ -129,10 +130,22 @@ def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
             with after:
                 pitch(lineup,objective,"Once optimizado",{p.id for p in plan.bought})
                 st.metric("Puntos optimizados",points(lineup.score),f"{delta/100:+.2f} pts")
-            st.caption("Las tarjetas doradas indican nuevas incorporaciones.")
+            st.caption("Los jugadores marcados como «Fichaje» se incorporan al once.")
     else:
         st.caption("La plantilla inicial no permite formar un once completo con las formaciones solicitadas; no se calcula una mejora porcentual ficticia.")
-    left,right=st.columns(2,gap="large")
+    if plan.sold or plan.bought:
+        balance = cash
+        journal = []
+        for action, players, sign, prices in (("Venta", plan.sold, 1, settings["sale_prices"]),
+                                               ("Fichaje", plan.bought, -1, settings["buy_prices"])):
+            for p in players:
+                change = sign * prices.get(p.id, p.price)
+                balance += change
+                value = score(p, objective)
+                journal.append({"Operación": action, "Jugador": p.name, "Pos.": p.position,
+                                "Puntos": None if value is None else value/100,
+                                "Movimiento (€)": change, "Saldo (€)": balance})
+        st.dataframe(journal, hide_index=True, width="stretch")
     def moves(items,heading,empty,prices=None):
         st.markdown("#### "+heading+f" ({len(items)})")
         if not items:
@@ -141,10 +154,6 @@ def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
         st.dataframe([{"Jugador":p.name,"Club":p.club,"Pos.":p.position,"Valor (€)":(prices or {}).get(p.id,p.price),
                        "Puntos":None if score(p,objective) is None else score(p,objective)/100}
                       for p in items],hide_index=True,width="stretch")
-    with left:
-        moves(plan.sold,"Vender","No necesitas vender jugadores.",settings["sale_prices"])
-    with right:
-        moves(plan.bought,"Comprar","No necesitas fichar jugadores.",settings["buy_prices"])
     with st.expander(f"Conservar · {len(plan.retained)} jugadores"):
         moves(plan.retained,"Jugadores que permanecen","No permanece ningún jugador de la plantilla original.")
     if plan.reserves:
@@ -184,7 +193,8 @@ def catalogue_page(players,objective,market=True):
         positions=st.multiselect("Posición",POSITIONS,key="market_pos")
     with c:
         clubs=st.multiselect("Club",sorted({p.club for p in players}),key="market_club")
-    candidates=[p for p in players if (not query or query in normalize(p.name+" "+p.club))
+    statuses = st.multiselect("Disponibilidad", sorted({p.status for p in players}), key="market_status")
+    candidates=[p for p in players if (not statuses or p.status in statuses) and (not query or query in normalize(p.name+" "+p.club))
                 and (not positions or p.position in positions) and (not clubs or p.club in clubs)]
     left,right=st.columns(2)
     with left:
@@ -205,11 +215,6 @@ def catalogue_page(players,objective,market=True):
     if not candidates:
         st.info("No hay jugadores que coincidan con estos filtros.")
         return
-    podium=[p for p in candidates if score(p,objective) is not None][:3]
-    if podium:
-        st.html('<div class="scout-board">'+''.join(
-            '<article><small>SCOUT '+str(i+1).zfill(2)+' / '+escape(p.position)+'</small><b>'+escape(p.name)+'</b><span>'+escape(p.club)+'</span><strong>'+points(score(p,objective))+' pts</strong><span>'+euros(p.price)+'</span></article>'
-            for i,p in enumerate(podium))+'</div>')
     st.dataframe([player_row(p,objective) for p in candidates],hide_index=True,width="stretch")
     with st.expander("Comparar hasta cuatro futbolistas"):
         byid={p.id:p for p in candidates}
@@ -217,8 +222,22 @@ def catalogue_page(players,objective,market=True):
                               format_func=lambda i:label(byid[i]),max_selections=4)
         if chosen:
             st.dataframe([player_row(byid[i],objective) for i in chosen],hide_index=True,width="stretch")
+            if st.button("Añadir a mi plantilla de simulación"):
+                personal = st.session_state.get("squad_ids", [])
+                missing = list(st.session_state.get("squad_missing", []))
+                combined = list(dict.fromkeys([*personal, *chosen]))
+                activate_practice(combined, st.session_state.get("squad_cash", 0.),
+                                  st.session_state.get("practice_seed", "Mercado"))
+                st.session_state["squad_missing"] = missing
+                st.success("Jugadores añadidos. Abre Mi equipo para trabajar con la simulación.")
             values={byid[i].name+" · "+byid[i].club:score(byid[i],objective)/100
                     for i in chosen if score(byid[i],objective) is not None}
+            series = [{"Jornada": w, "Puntos": v, "Jugador": byid[i].name + " · " + str(i)}
+                      for i in chosen for w, v in (byid[i].history or byid[i].recent)]
+            if series:
+                import pandas as pd
+                st.caption("Puntos observados por jornada")
+                st.scatter_chart(pd.DataFrame(series), x="Jornada", y="Puntos", color="Jugador")
             if values:
                 st.bar_chart({"Jugador":list(values),"Puntos":list(values.values())},x="Jugador",y="Puntos")
 
@@ -286,6 +305,18 @@ def analysis_page(players,objective,identity):
                          "Tiempo total (ms)":round(elapsed*1000,3) if r.status!="skipped" else None,
                          "Estados / nodos":r.nodes,"Podas":r.pruned,"Diferencia en puntos":gap})
         st.caption("Las barras muestran tiempo total medido: una barra más corta es más rápida, pero no garantiza una mejor solución. Un método omitido no tiene tiempo ni puntuación; un límite alcanzado conserva una solución factible cuando existe.")
+        with st.expander("Exploración y podas"):
+            import pandas as pd
+            counts = [{"Método": name, "Nodos": count, "Decisión": decision}
+                      for name in ("Backtracking", "Branch and Bound")
+                      for r, _ in [results[name]]
+                      if r.nodes is not None and r.pruned is not None
+                      for decision, count in (("Podados", r.pruned), ("Otros visitados", r.nodes-r.pruned))]
+            if counts:
+                st.bar_chart(pd.DataFrame(counts), x="Método", y="Nodos", color="Decisión", stack=True)
+                st.caption("Nodos registrados en esta ejecución. Cada poda evita explorar los descendientes de esa rama.")
+            else:
+                st.caption("La ejecución terminó sin contadores de exploración.")
         with st.expander("Resultados técnicos y exportación"):
             st.dataframe(rows,hide_index=True,width="stretch")
             stream=StringIO(newline="")
@@ -300,7 +331,8 @@ def analysis_page(players,objective,identity):
         for name,(verb,explanation,complexity) in EXPLAIN.items():
             st.markdown(f"**{name} — {verb}**")
             st.write(explanation)
-            st.caption(complexity)
+            st.code(GUIDE[name][0], language=None)
+            st.caption(complexity + ". " + GUIDE[name][1])
         st.caption("Óptimo certificado = se ha demostrado que no existe otro once con más puntos. Factible = cumple las restricciones, pero no necesariamente es el mejor.")
 
 def scaling_page(players,objective,identity):
@@ -308,26 +340,32 @@ def scaling_page(players,objective,identity):
         st.caption("Muestras reproducibles del catálogo, misma formación y presupuesto. Los métodos tienen 0,25 s por escenario. Las ejecuciones interrumpidas se conservan como tales.")
         formation=st.selectbox("Formación del experimento",tuple(FORMATIONS),key="scaling_formation")
         budget=round(Decimal(str(st.number_input("Presupuesto del experimento (M€)",min_value=0.,value=100.,step=5.,key="scaling_budget")))*1_000_000)
-        key=(identity,objective,formation,budget)
+        repeated = st.checkbox("Repetir con semillas 42, 43 y 44 (tres ejecuciones por muestra)")
+        key=(identity,objective,formation,budget,repeated)
         if st.button("Medir escalabilidad"):
             rows=[]
             with st.spinner("Midiendo los algoritmos…"):
                 for size in sorted({min(n,len(players)) for n in (15,20,40,100,200,len(players))}):
-                    sample=sample_catalogue(players,formation,objective,size)
-                    for name in METHODS:
-                        _,_,result,elapsed=optimize(sample,budget,(formation,),objective,method=name,limit=.25)
-                        r=result[0]
-                        rows.append({"Candidatos":len(sample),"Método":name,"Estado":STATUS[r.status],
-                                     "Tiempo (ms)":round(elapsed*1000,3) if r.status!="skipped" else None,
-                                     "Puntos":None if r.score is None else r.score/100,
-                                     "Cota":None if r.upper is None else r.upper/100,
-                                     "Nodos":r.nodes,"Podas":r.pruned})
+                    for seed in ((42, 43, 44) if repeated else (42,)):
+                        sample = sample_catalogue(players, formation, objective, size, seed)
+                        for repetition in range(1, 4 if repeated else 2):
+                            for name, (r, elapsed) in compare(sample, budget, formation, objective, .25).items():
+                                rows.append({"Candidatos":len(sample), "Método":name, "Estado":STATUS[r.status],
+                                             "Semilla":seed, "Repetición":repetition,
+                                             "Tiempo (ms)": elapsed*1000 if r.status!="skipped" else None,
+                                             "Puntos":None if r.score is None else r.score/100,
+                                             "Cota":None if r.upper is None else r.upper/100,
+                                             "Nodos":r.nodes, "Podas":r.pruned})
             st.session_state["scaling_results"]=(key,rows)
         saved=st.session_state.get("scaling_results")
         if saved and saved[0]==key:
             import pandas as pd
             df=pd.DataFrame(saved[1])
-            st.line_chart(df,x="Candidatos",y="Tiempo (ms)",color="Método")
+            grouped = df.groupby(["Candidatos", "Método"])["Tiempo (ms)"]
+            summary = grouped.agg(Mediana="median", Mínimo="min", Máximo="max", Ejecuciones="count").reset_index()
+            st.line_chart(summary, x="Candidatos", y="Mediana", color="Método")
+            st.caption("Mediana y rango de tiempo en milisegundos. La tabla de ejecuciones conserva cada estado.")
+            st.dataframe(summary, hide_index=True, width="stretch")
             st.dataframe(df,hide_index=True,width="stretch")
             st.download_button("Descargar experimento (CSV)",df.to_csv(index=False).encode("utf-8-sig"),"escalabilidad.csv","text/csv")
             st.caption("Tiempo total medido, incluida la preparación del problema; los timeouts no son óptimos. Los métodos omitidos no tienen tiempo registrado.")
@@ -366,7 +404,7 @@ def get_catalogue():
         with a:
             if catalog:
                 week=f" · J{catalog.week}" if catalog.week is not None else ""
-                st.caption(f"{catalog.source} · {len(catalog.players)} jugadores · {len({p.club for p in catalog.players})} clubes{week} · Consulta: {catalog.captured_at}")
+                st.caption(f"{catalog.source} · {len(catalog.players)} jugadores · {len({p.club for p in catalog.players})} clubes{week} · {catalog.omitted} omitidos · Consulta: {catalog.captured_at}")
             else:
                 st.caption("LaLiga Fantasy · Sin datos disponibles")
         with b:
@@ -391,26 +429,35 @@ def refresh_catalogue():
         st.session_state["catalogue_error"]=str(exc)
 
 
+def activate_practice(ids, cash_m, seed):
+    state = st.session_state
+    if "practice_backup" not in state:
+        state["practice_backup"] = (list(state.get("squad_ids", [])), state.get("squad_cash", 0.),
+                                    list(state.get("squad_missing", [])))
+    state["practice_seed"] = seed
+    state["squad_ids"] = state["_squad_ids"] = list(ids)
+    state["squad_cash"] = state["_squad_cash"] = cash_m
+    state["squad_missing"] = []
+    state.pop("v2_result", None)
+    state.pop("alternative", None)
+
+
 def squad_settings(players,objective):
     byid={p.id:p for p in players}
     with st.container(key="practice_station"):
         left,right=st.columns([2,1],vertical_alignment="center")
         with left:
             st.html('<div class="practice-copy"><b>Modo entrenamiento</b><span>Un once aleatorio de futbolistas del catálogo y saldo simulado. No modifica tu cuenta Fantasy.</span></div>')
+        with left:
+            with st.expander("Configurar escenario"):
+                cash_range = st.slider("Intervalo de saldo (M€)", 0, 100, (5, 35))
+                cap = st.number_input("Valor máximo del once (M€, 0 = libre)", 0, 10000, 0)
         with right:
             if st.button("Generar equipo aleatorio",type="primary",width="stretch"):
                 try:
                     seed=random.SystemRandom().randrange(1,2**32)
-                    trial=random_squad(players,objective,seed)
-                    if "practice_backup" not in st.session_state:
-                        st.session_state["practice_backup"]=(list(st.session_state.get("squad_ids",[])),
-                            st.session_state.get("squad_cash",0.),list(st.session_state.get("squad_missing",[])))
-                    st.session_state["practice_seed"]=seed
-                    st.session_state["squad_ids"]=[p.id for p in trial.players]
-                    st.session_state["_squad_ids"]=[p.id for p in trial.players]
-                    st.session_state["squad_cash"]=trial.cash/1_000_000
-                    st.session_state["_squad_cash"]=trial.cash/1_000_000
-                    st.session_state["squad_missing"]=[]
+                    trial=random_squad(players, objective, seed, squad_cap=cap*1_000_000 or None, cash_range=cash_range)
+                    activate_practice([p.id for p in trial.players], trial.cash / 1_000_000, seed)
                     st.session_state["squad_mode"]="Optimizar con fichajes y ventas"
                     st.session_state["owned_formation"]="Automática"
                     st.session_state.pop("v2_result",None)
@@ -421,7 +468,7 @@ def squad_settings(players,objective):
                 except ValueError as exc:
                     st.error(str(exc))
         if "practice_seed" in st.session_state:
-            st.caption(f"Simulación activa · semilla {st.session_state['practice_seed']} · saldo generado entre 5 y 35 M€. El guardado local está suspendido.")
+            st.caption(f"Simulación activa · {st.session_state['practice_seed']}. El guardado local está suspendido.")
             if st.button("Volver a mi plantilla anterior"):
                 ids,cash,missing=st.session_state.pop("practice_backup")
                 st.session_state.pop("practice_seed",None)
@@ -532,19 +579,18 @@ def main():
     st.html(ROOT/"ui"/"fantasy_v2.css")
     st.html(ROOT/"ui"/"matchday.css")
     st.html('<div class="optim-brand"><div class="brand-name"><span class="brand-mark"></span>Fantasy Optimizer</div>'
-            '<span class="demo-label">MATCHDAY STUDIO / NO OFICIAL</span></div>')
+            '<span class="demo-label">DIRECCIÓN DEPORTIVA · V4</span></div>')
     page=navigation()
     catalog=get_catalogue()
     players=catalog.players
     identity=sha256(repr(catalog).encode()).hexdigest()
     introductions={"Optimizador":"Construye el once de mayor puntuación, con o sin límite salarial.",
                    "Mi equipo":"Introduce tu plantilla y tu saldo. Descubre a quién vender, fichar y conservar.",
-                   "Jugadores":"Explora el catálogo de futbolistas de LaLiga Fantasy.",
                    "Mercado":"Encuentra y compara posibles fichajes.",
                    "Análisis algorítmico":"Compara cinco métodos con una misma muestra de futbolistas reales."}
-    chapter={"Mi equipo":"01 / DIRECCIÓN DEPORTIVA","Optimizador":"02 / PIZARRA TÁCTICA","Mercado":"03 / SCOUTING","Análisis algorítmico":"04 / LABORATORIO"}
-    st.html('<header class="optim-hero"><div class="edition-kicker">'+chapter[page]+'</div><h1>'+escape(page)+'</h1>'
-            '<p>'+escape(introductions[page])+'</p><div class="hero-lines" aria-hidden="true"></div></header>')
+    round_label = f"Jornada {catalog.week}" if catalog.week else "Catálogo"
+    st.html('<header class="match-heading"><div><h1>'+escape(page)+'</h1><p>'+escape(introductions[page])+
+            '</p></div><strong>'+escape(round_label)+'</strong></header>')
     objectives=[o for o in OBJECTIVES if any(score(p,o) is not None for p in players)]
     if not objectives:
         st.error("No hay puntuaciones utilizables en este catálogo.")
@@ -563,10 +609,12 @@ def main():
         scaling_page(players,objective,identity)
         with st.expander("Validación histórica de las estimaciones"):
             st.caption("Se comparan predicciones de jornadas pasadas usando solo jornadas anteriores consecutivas, sin usar la media actual de temporada (evita fuga de información).")
-            validation=validate_recent(players)
+            latest = max((w for p in players for w, _ in (p.history or p.recent)), default=0)
+            holdout = st.checkbox("Evaluar solo las cuatro últimas jornadas observadas")
+            validation=validate_recent(players, first_week=max(1, latest-3) if holdout else 1)
             if validation:
                 st.dataframe(validation,hide_index=True,width="stretch")
-                st.caption("MAE: error absoluto medio en puntos; menor es mejor. Muestra limitada a los historiales disponibles, no valida el modelo 60/40 completo.")
+                st.caption("MAE mide el error absoluto medio. RMSE penaliza más los errores grandes. Un sesgo positivo indica sobreestimación. La media previa se reconstruye con las jornadas publicadas.")
             else:
                 st.info("No hay suficientes jornadas consecutivas para una validación fiable.")
         return

@@ -82,3 +82,36 @@ def test_new_lab_ui():
     assert not app.exception
     result=app.session_state["five_methods"][1]
     assert len(result)==5 and summarize(result)["optimum"] is not None
+
+
+def test_practice_market_copy_and_restore():
+    p = players()
+    app = AppTest.from_file(str(ROOT/"app.py"), default_timeout=30)
+    app.session_state["real_catalogue"] = Catalogue(p, "Prueba", "Hoy")
+    app.session_state["squad_ids"] = [p[0].id]
+    app.session_state["squad_cash"] = 1.25
+    app.run()
+    def click(label):
+        next(b for b in app.button if b.label == label).click().run()
+        assert not app.exception
+    click("Mercado")
+    next(m for m in app.multiselect if m.label.startswith("Comparar fichajes")).set_value([p[1].id]).run()
+    click("Añadir a mi plantilla de simulación")
+    click("Mi equipo")
+    assert app.session_state["squad_ids"] == [p[0].id, p[1].id]
+    click("Generar equipo aleatorio")
+    click("Volver a mi plantilla anterior")
+    assert app.session_state["squad_ids"] == [p[0].id]
+    assert app.session_state["squad_cash"] == 1.25
+
+
+@pytest.mark.parametrize("seed", [4, 17, 91])
+def test_practice_cap(seed):
+    p = players()
+    cap = 22_000_000
+    trial = random_squad(p, "Media", seed, squad_cap=cap, cash_range=(0, 0))
+    assert trial.cash == 0 and sum(x.price for x in trial.players) <= cap
+    assert len({x.id for x in trial.players}) == 11
+    assert Counter(x.position for x in trial.players) == FORMATIONS[trial.formation]
+    with pytest.raises(ValueError):
+        random_squad(p, "Media", seed, squad_cap=1)

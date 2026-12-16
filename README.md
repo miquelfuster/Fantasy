@@ -4,9 +4,9 @@
 
 Proyecto grupal de Estructura de Datos y Algoritmos II · Grado en Ingeniería Matemática · UAX · Curso 2026/27
 
-> **Estado: v3.1 · Matchday Studio.** Cuatro espacios: Mi equipo, Optimizador, Mercado y Análisis algorítmico. Catálogo real de LaLiga Fantasy, sin datos ficticios en la aplicación.
+> **Versión 4.0 · Fantasy Optimizer.** Cuatro espacios: Mi equipo, Optimizador, Mercado y Análisis algorítmico. Catálogo real de LaLiga Fantasy, sin datos ficticios en la aplicación.
 
-## Inicio rápido — versión 2
+## Inicio rápido
 
 ```bash
 python -m pip install -r requirements.txt
@@ -21,11 +21,42 @@ El catálogo se carga desde la última instantánea local o se solicita automát
 - Siete formaciones estándar: [reglamento de LaLiga Fantasy](https://laligafantasy.zendesk.com/hc/es/articles/115002390733--Puedo-jugar-con-cualquier-esquema-estrat%C3%A9gico). Formación automática compara las siete con un límite compartido.
 - Jugadores obligatorios/excluidos, equipos considerados, estado OK opcional y mercado ordenado por rentabilidad. No es el juego oficial.
 - Optimizador sin límite salarial: ordena por puntuación dentro de cada posición y compara las formaciones solicitadas; es exacto porque no hay una restricción de coste que acople posiciones.
-- Mi equipo: introduce jugadores actuales y saldo. Permite optimizar mediante fichajes y ventas, completar sin vender (máximo once actuales) o solo elegir el once actual. Para fichajes, se maximiza la suma de puntos del once final sujeto a que su coste no exceda el saldo más el valor de la plantilla original. El saldo posterior es saldo inicial + ventas - compras y puede ser cero. No se penaliza gastar, ni se obliga a agotar el saldo si una solución puntúa más. Se venden los jugadores iniciales no seleccionados y se compran los nuevos; los conservados no se vuelven a pagar. La simulación liquida también los suplentes que quedan fuera del once final, salvo en el modo solo alineación. Los precios de compra y venta se suponen iguales al valor de mercado; no incluye subastas, comisiones, ofertas ni reglas especiales de ligas privadas. No realiza transacciones reales.
+- Mi equipo: introduce jugadores actuales y saldo. Permite optimizar mediante fichajes y ventas, completar sin vender (máximo once actuales) o solo elegir el once actual. Para fichajes, se maximiza la suma de puntos del once final sujeto a que su coste no exceda el saldo más el valor de la plantilla original. El saldo posterior es saldo inicial + ventas - compras y puede ser cero. No se penaliza gastar, ni se obliga a agotar el saldo si una solución puntúa más. Se venden los jugadores iniciales no seleccionados y se compran los nuevos; los conservados no se vuelven a pagar. La simulación liquida también los suplentes que quedan fuera del once final, salvo en el modo solo alineación o si se protegen como suplentes. Por defecto se usa el valor de mercado, con ofertas de compra y venta personalizables; no incluye subastas, comisiones, ofertas ni reglas especiales de ligas privadas. No realiza transacciones reales.
 - Motor predeterminado: Branch and Bound con cotas enteras. Programación dinámica con fronteras de Pareto es una segunda alternativa exacta. Greedy es aproximado. Fuerza bruta y Backtracking se reservan al laboratorio, donde se pueden controlar tamaño y tiempo. El comparador nuevo mide los cinco métodos sobre una muestra reproducible del mismo catálogo. Nunca se muestra una búsqueda interrumpida como óptima sin un certificado.
 - LaLiga Fantasy puede tener puntuaciones negativas. Se traslada cada puntuación por una constante para usar los algoritmos previos; la suma se corrige al presentar resultados. Todas las formaciones tienen once plazas. Los puntos se almacenan en centésimas.
 - Referencias de diseño funcional: https://www.calculadorafantasy.com/ y https://www.futbolfantasy.com/analytics. No se han copiado sus interfaces, fotografías, código ni bases de datos.
-- La carpeta local `.fantasy-cache/` está excluida de Git. No subir datos de terceros sin autorización. El adaptador interno de importación (sin opción pública en la web) acepta un archivo JSON con una lista de jugadores o un objeto con players/elements/data. Cada jugador debe contener id, nickname/name, positionId (1 a 4), marketValue, team (nombre o ID con tabla de equipos), y points/averagePoints si están disponibles. lastStats es opcional; se lee weekNumber y totalPoints/points/weekPoints.
+- La carpeta local `.fantasy-cache/` está excluida de Git. No subir datos de terceros sin autorización. El adaptador interno de importación (sin opción pública en la web) acepta un archivo JSON con una lista de jugadores o un objeto con players/elements/data. Cada jugador debe contener id, nickname/name, positionId (1 a 4), marketValue, team (nombre o ID con tabla de equipos), y points/averagePoints si están disponibles. El adaptador admite las listas opcionales weekPoints y lastStats.
+
+## Datos y resultados de la versión 4.0
+
+El catálogo consultado el 16 de diciembre de 2026 contenía 867 futbolistas de 20 clubes. De ellos, 602 tenían puntuaciones por jornada anteriores a la J17. El campo real era `weekPoints`. El adaptador reúne las observaciones fechadas de ese campo y `lastStats`, conserva ceros y negativos, descarta jornadas contradictorias y separa el historial completo de las últimas cinco observaciones. Al preparar la J17 se excluyen la propia jornada y las posteriores, incluso si hay registros adelantados.
+
+La evaluación reconstruye la media previa de cada jugador y pronostica una jornada cuando dispone de las dos inmediatamente anteriores. El orden es el número de jornada. Una instantánea no permite reconstruir la fecha exacta de publicación, revisiones posteriores ni la información disponible antes de un partido aplazado. La muestra evalúa rendimiento condicionado a que exista puntuación. La media reconstruida puede diferir de la media oficial.
+
+| Predictor | MAE J13–16 | RMSE J13–16 | Sesgo J13–16 |
+| --- | ---: | ---: | ---: |
+| Media previa | 2,470 | 3,427 | +0,046 |
+| Última jornada | 2,976 | 4,422 | +0,129 |
+| Forma ponderada | 2,497 | 3,579 | +0,135 |
+| 60 % media previa + 40 % últimas cinco | 2,453 | 3,431 | +0,082 |
+
+Las cuatro jornadas finales reúnen 1.564 observaciones de 462 jugadores. En las 14 jornadas evaluables hubo 5.464 observaciones de 541 jugadores. Se conserva el modelo 60/40 por su sencillez y su MAE. La diferencia frente a la media es pequeña. El precio es una valoración puntual. Minutos, historial de precios, rendimiento desglosado por sede, titularidad y dificultad del rival carecen de serie validada en este conector. Se muestran el estado y el próximo emparejamiento publicados.
+
+**Mi equipo y Mercado.** El entrenamiento admite un límite de valor de plantilla y un intervalo de saldo, incluido cero. Con límite de valor se parte de un once asequible y se sustituyen plazas en orden aleatorio dentro del presupuesto. Esto produce escenarios factibles, con una distribución distinta del muestreo uniforme. Desde el comparador del Mercado se pueden incorporar candidatos a una copia de simulación y recuperar los jugadores y el saldo personales. El plan de operaciones detalla cada cobro y pago y el saldo después de cada movimiento.
+
+**Laboratorio.** El comparador incluye pseudocódigo, memoria, nodos visitados y podados, y certificados. El experimento ampliado usa tres semillas y tres repeticiones por tamaño y conserva las filas individuales en CSV. Los tiempos dependen del equipo y de la instantánea. Con 40 candidatos, 0,25 s y las semillas 42–44, las medianas locales fueron 0,253 ms para Greedy, 1,011 ms para Pareto, 16,320 ms para B&B y 250,119 ms para Backtracking. Pareto certificó las nueve ejecuciones, B&B agotó el límite en parte de ellas, Backtracking lo agotó en todas y fuerza bruta superó el umbral de enumeración.
+
+El optimizador sin presupuesto reutiliza la clasificación por posición para las siete formaciones. Comparación local de las funciones de V3.1 y V4 con los mismos 867 registros ya interpretados, nueve tandas de veinte llamadas por objetivo. Con Media la mediana cayó de 1,765 a 0,777 ms y con Estimación de 6,893 a 0,978 ms. Ambas versiones dieron 107,52 y 108,65 puntos respectivamente en 3-4-3. La comparación aísla el cambio del motor.
+
+Para reproducir el recorrido visual con Chromium y una instantánea local:
+
+```bash
+python -m pip install playwright==1.56.0
+python -m playwright install chromium
+python tests/browser_v2.py --local-catalog
+```
+
+Las capturas locales quedan en `browser-check/real/`. El recorrido de CI usa un catálogo de prueba explícito para que las verificaciones sean reproducibles.
 
 ### Motor Pareto
 

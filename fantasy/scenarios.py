@@ -15,7 +15,7 @@ class Practice:
     formation: str
 
 
-def random_squad(players, objective, seed, formation=None):
+def random_squad(players, objective, seed, formation=None, *, squad_cap=None, cash_range=(5, 35)):
     """Sample a legal starting eleven with a simulated, not provider-supplied, cash balance."""
     rng=Random(seed)
     players=tuple(players)
@@ -24,13 +24,38 @@ def random_squad(players, objective, seed, formation=None):
     groups={pos:sorted((p for p in players if p.position==pos and score(p,objective) is not None),
                        key=lambda p:p.id) for pos in ("POR","DEF","MED","DEL")}
     feasible=[f for f,q in FORMATIONS.items() if all(len(groups[pos])>=n for pos,n in q.items())]
+    low, high = cash_range
+    if not 0 <= low <= high <= 10000:
+        raise ValueError("Rango de saldo inválido.")
+    if squad_cap is not None:
+        prices = {pos: sorted(p.price for p in group) for pos, group in groups.items()}
+        feasible = [f for f in feasible if sum(sum(prices[pos][:n])
+                    for pos, n in FORMATIONS[f].items()) <= squad_cap]
     if formation is not None:
         feasible=[f for f in feasible if f==formation]
     if not feasible:
-        raise ValueError("No hay suficientes jugadores con puntuación para generar una alineación.")
+        raise ValueError("No se puede formar un once con estos jugadores y límites.")
     f=rng.choice(feasible)
-    team=tuple(p for pos,n in FORMATIONS[f].items() for p in rng.sample(groups[pos],n))
-    cash=rng.randint(5,35)*1_000_000
+    if squad_cap is None:
+        team = tuple(p for pos, n in FORMATIONS[f].items() for p in rng.sample(groups[pos], n))
+    else:
+        # Start from the cheapest legal eleven. Replace each slot only within the cap.
+        team = [p for pos, n in FORMATIONS[f].items()
+                for p in sorted(groups[pos], key=lambda p: (p.price, p.id))[:n]]
+        owned = {p.id for p in team}
+        remaining = squad_cap - sum(p.price for p in team)
+        slots = list(range(len(team)))
+        rng.shuffle(slots)
+        for i in slots:
+            original = team[i]
+            owned.remove(original.id)
+            remaining += original.price
+            options = [p for p in groups[original.position] if p.id not in owned and p.price <= remaining]
+            team[i] = rng.choice(options)
+            owned.add(team[i].id)
+            remaining -= team[i].price
+        team = tuple(team)
+    cash = rng.randint(low, high) * 1_000_000
     return Practice(team,cash,seed,f)
 
 

@@ -67,12 +67,15 @@ def optimize(players, budget, formations, objective="Estimación", locked=(), ex
     if locked & excluded or not locked<=lookup.keys() or not excluded<=lookup.keys():
         raise ValueError("Los jugadores obligatorios y excluidos deben ser distintos y pertenecer al catálogo.")
     selected=tuple(lookup[i] for i in sorted(locked))
-    eligible=[p for p in players if p.id not in excluded and score(p,objective) is not None]
-    if any(score(p,objective) is None for p in selected):
+    scores = {p.id: score(p, objective) for p in players if p.id not in excluded}
+    eligible = [p for p in players if scores.get(p.id) is not None]
+    if any(scores[p.id] is None for p in selected):
         raise ValueError("Un jugador obligatorio no tiene datos para este objetivo.")
     # Sin restricción de precio, ordenar por puntos en cada posición es exacto.
     # No hace falta simular un presupuesto artificial ni explorar ramas.
     if owned or budget is None:
+        ranked = {pos: sorted((p for p in eligible if p.position == pos and p.id not in locked),
+                              key=lambda p: (-scores[p.id], p.price, p.id)) for pos in POSITIONS}
         rows=[]
         for formation in formations:
             started=perf_counter()
@@ -84,23 +87,21 @@ def optimize(players, budget, formations, objective="Estimación", locked=(), ex
                 continue
             team=list(selected)
             for pos,need in q.items():
-                group=sorted((p for p in eligible if p.position==pos and p.id not in locked),
-                             key=lambda p:(-score(p,objective),p.price,p.id))
-                team.extend(group[:need])
+                team.extend(ranked[pos][:need])
             if len(team)!=11:
                 rows.append(Lineup(formation,"infeasible",(),None,None,None,perf_counter()-started))
                 continue
-            total=sum(score(p,objective) for p in team)
+            total=sum(scores[p.id] for p in team)
             cost=sum(p.price for p in team)
             rows.append(Lineup(formation,"optimal",tuple(sorted(team,key=lambda p:p.id)),
                                total,cost,total,perf_counter()-started))
         winner=max((r for r in rows if r.score is not None),
                    key=lambda r:(r.score,-r.cost),default=None)
         return winner,winner is not None,rows,perf_counter()-start
-    shift=max(0,-min((score(p,objective) for p in eligible),default=0))
-    fixed_score=sum(score(p,objective) for p in selected)
+    shift=max(0,-min((scores[p.id] for p in eligible),default=0))
+    fixed_score=sum(scores[p.id] for p in selected)
     fixed_cost=sum(p.price for p in selected)
-    candidates=[Player(p.id,p.name,p.position,p.club,p.price,score(p,objective)+shift)
+    candidates=[Player(p.id,p.name,p.position,p.club,p.price,scores[p.id]+shift)
                 for p in eligible if p.id not in locked]
     remaining_budget=budget-fixed_cost
     work=[]
@@ -135,7 +136,7 @@ def optimize(players, budget, formations, objective="Estimación", locked=(), ex
             solver_result=METHODS[method](problem,allot)
         team=(solver_result.players if solver_result and solver_result.players is not None else minimum)
         full=tuple(sorted((*selected,*(lookup[p.id] for p in team)),key=lambda p:p.id))
-        actual=sum(score(p,objective) for p in full)
+        actual=sum(scores[p.id] for p in full)
         cost=sum(p.price for p in full)
         status=solver_result.status if solver_result else "timeout"
         if status=="infeasible":

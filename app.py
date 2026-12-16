@@ -20,7 +20,8 @@ from ui.editorial import catalogue_line, masthead, page_heading, stylesheet, sta
 from ui.tactical import pitch_markup
 from ui.reporting import (section_label, roster_summary, balance_equation, movement_list,
                           comparison_summary, market_summary, scout_profiles)
-from ui.charts import score_comparison, history_chart, scaling_chart
+from ui.charts import score_comparison, history_chart, scaling_chart, lab_score_chart, pruning_chart
+from ui.lab_report import lab_verdict, race_markup, didactic_example
 OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados", "Forma reciente":"Forma reciente ponderada"}
 STATUS={"optimal":"Óptimo certificado","feasible":"Factible","timeout":"Límite alcanzado","infeasible":"Inviable","skipped":"Omitido"}
 POSITIONS=("POR","DEF","MED","DEL")
@@ -256,7 +257,10 @@ def sample_catalogue(players,formation,objective,size,seed=42):
 
 
 def analysis_page(players,objective,identity):
-    st.html('<div class="lab-intro"><b>Un problema. Cinco estrategias.</b><span>Seleccionar once jugadores, respetar posiciones y presupuesto, y maximizar puntos. Compara los métodos con exactamente los mismos candidatos.</span></div>')
+    st.html(section_label("01", "El problema", "Cinco estrategias sobre exactamente la misma muestra de futbolistas."))
+    st.html('<div class="lab-problem"><div><small>OBJETIVO</small><strong>Máximos puntos</strong><span>Maximizar la suma de las puntuaciones de los seleccionados.</span></div>'
+            '<div><small>RESTRICCIONES</small><strong>11 plazas</strong><span>Cuotas por posición y coste total no superior al presupuesto.</span></div>'
+            '<div><small>COMPARACIÓN</small><strong>5 métodos</strong><span>Misma formación, candidatos, puntuaciones y límite temporal.</span></div></div>')
     a,b,c=st.columns(3)
     with a:
         formation=st.selectbox("Formación de prueba",tuple(FORMATIONS))
@@ -281,6 +285,7 @@ def analysis_page(players,objective,identity):
     b.metric("Presupuesto",euros(budget))
     c.metric("Onces por posiciones",f"{count:,}".replace(",","."))
     st.caption("Presupuesto automático: punto medio entre el once más barato y el de mayor puntuación sin límite. Muestra reproducible, semilla 42.")
+    st.html(section_label("02", "Ejecuta el experimento", "El cálculo solo comienza cuando pulses el botón."))
     key=(identity,formation,objective,size,budget,limit)
     if st.button("Comparar cinco algoritmos",type="primary",width="stretch"):
         with st.spinner("Midiendo los cinco métodos…"):
@@ -300,30 +305,29 @@ def analysis_page(players,objective,identity):
         elif diagnosis["lower"] is not None:
             st.info(f"Mejor resultado encontrado: {points(diagnosis['lower'])} puntos. No se ha certificado el máximo.")
         st.subheader("Marcador de resultados")
+        st.html(lab_verdict(diagnosis))
         max_time=max((elapsed for r,elapsed in results.values() if r.status!="skipped"),default=1.) or 1.
         rows=[]
         for name,(r,elapsed) in results.items():
-            verb,explanation,complexity=EXPLAIN[name]
             gap=None if optimum is None or r.score is None else (optimum-r.score)/100
-            duration="—" if r.status=="skipped" else f"{elapsed*1000:.2f} ms"
-            width=0 if r.status=="skipped" else min(100,max(1,elapsed/max_time*100))
-            st.html('<article class="race-row race-'+escape(r.status)+' '+('race-primary' if name=='Branch and Bound' else '')+'"><div><small>'+escape(verb.upper())+'</small><b>'+escape(name)+'</b><span>'+escape(explanation)+'</span></div>'
-                    '<div class="race-time"><strong>'+duration+'</strong><div class="race-track"><i style="width:'+str(width)+'%"></i></div></div>'
-                    '<div class="race-score"><strong>'+points(r.score)+'</strong><span>'+state_chip(r.status,STATUS[r.status])+'</span></div></article>')
+            st.html(race_markup(name,r,elapsed,max_time,optimum))
             rows.append({"Método":name,"Estado":STATUS[r.status],"Puntos":None if r.score is None else r.score/100,
                          "Cota":None if r.upper is None else r.upper/100,"Coste (€)":r.cost,
                          "Tiempo total (ms)":round(elapsed*1000,3) if r.status!="skipped" else None,
                          "Estados / nodos":r.nodes,"Podas":r.pruned,"Diferencia en puntos":gap})
         st.caption("Las barras muestran tiempo total medido: una barra más corta es más rápida, pero no garantiza una mejor solución. Un método omitido no tiene tiempo ni puntuación; un límite alcanzado conserva una solución factible cuando existe.")
+        with st.expander("Puntuaciones obtenidas",expanded=True):
+            st.pyplot(lab_score_chart(results,optimum),width="stretch")
+            st.caption("La línea discontinua aparece únicamente cuando se demuestra el óptimo. Una barra tramada corresponde a un resultado interrumpido.")
         with st.expander("Exploración y podas"):
-            import pandas as pd
             counts = [{"Método": name, "Nodos": count, "Decisión": decision}
                       for name in ("Backtracking", "Branch and Bound")
                       for r, _ in [results[name]]
                       if r.nodes is not None and r.pruned is not None
                       for decision, count in (("Podados", r.pruned), ("Otros visitados", r.nodes-r.pruned))]
             if counts:
-                st.bar_chart(pd.DataFrame(counts), x="Método", y="Nodos", color="Decisión", stack=True)
+                st.pyplot(pruning_chart(counts),width="stretch")
+                editorial_table(counts)
                 st.caption("Nodos registrados en esta ejecución. Cada poda evita explorar los descendientes de esa rama.")
             else:
                 st.caption("La ejecución terminó sin contadores de exploración.")
@@ -337,20 +341,25 @@ def analysis_page(players,objective,identity):
             st.download_button("Descargar comparación (CSV)",stream.getvalue().encode("utf-8-sig"),"cinco-metodos.csv","text/csv")
     else:
         st.caption("Ejecuta la comparación para obtener tiempos y puntuaciones reales.")
-    with st.expander("Cómo funciona cada algoritmo",expanded=not (saved and saved[0]==key)):
-        for name,(verb,explanation,complexity) in EXPLAIN.items():
-            st.markdown(f"**{name} — {verb}**")
-            st.write(explanation)
-            st.code(GUIDE[name][0], language=None)
-            st.caption(complexity + ". " + GUIDE[name][1])
-        st.caption("Óptimo certificado = se ha demostrado que no existe otro once con más puntos. Factible = cumple las restricciones, pero no necesariamente es el mejor.")
+    st.html(section_label("03", "Entender las estrategias", "Por qué los métodos exactos y aproximados pueden tener resultados diferentes."))
+    with st.expander("Ejemplo didáctico de optimización",expanded=not (saved and saved[0]==key)):
+        st.html(didactic_example())
+    with st.expander("Cómo funciona cada algoritmo"):
+        selected = st.selectbox("Método que quieres estudiar",ORDER,key="lab_guide")
+        verb,explanation,complexity=EXPLAIN[selected]
+        st.markdown(f"**{selected} — {verb}**")
+        st.write(explanation)
+        st.code(GUIDE[selected][0], language=None)
+        st.caption(complexity + ". " + GUIDE[selected][1])
+        st.caption("Óptimo certificado = no existe otro once con más puntos. Factible = cumple las restricciones, pero no necesariamente es el mejor.")
 
 def scaling_page(players,objective,identity):
+    st.html(section_label("04", "Escalabilidad", "Cómo cambia el esfuerzo al aumentar el número de candidatos."))
     with st.expander("Experimento de escalabilidad"):
         st.caption("Muestras reproducibles del catálogo, misma formación y presupuesto. Los métodos tienen 0,25 s por escenario. Las ejecuciones interrumpidas se conservan como tales.")
         formation=st.selectbox("Formación del experimento",tuple(FORMATIONS),key="scaling_formation")
         budget=round(Decimal(str(st.number_input("Presupuesto del experimento (M€)",min_value=0.,value=100.,step=5.,key="scaling_budget")))*1_000_000)
-        repeated = st.checkbox("Repetir con semillas 42, 43 y 44 (tres ejecuciones por muestra)")
+        repeated = st.checkbox("Repetir con semillas 42, 43 y 44 (tres repeticiones por semilla)")
         key=(identity,objective,formation,budget,repeated)
         if st.button("Medir escalabilidad"):
             rows=[]
@@ -371,12 +380,13 @@ def scaling_page(players,objective,identity):
         if saved and saved[0]==key:
             import pandas as pd
             df=pd.DataFrame(saved[1])
-            grouped = df.groupby(["Candidatos", "Método"])["Tiempo (ms)"]
-            summary = grouped.agg(Mediana="median", Mínimo="min", Máximo="max", Ejecuciones="count").reset_index()
-            st.line_chart(summary, x="Candidatos", y="Mediana", color="Método")
-            st.caption("Mediana y rango de tiempo en milisegundos. La tabla de ejecuciones conserva cada estado.")
+            grouped = df.groupby(["Candidatos", "Método", "Estado"])["Tiempo (ms)"]
+            summary = grouped.agg(Mediana="median", Mínimo="min", Máximo="max", Ejecuciones="size").reset_index()
+            st.pyplot(scaling_chart(saved[1]),width="stretch")
+            st.caption("Líneas: medianas de ejecuciones con solución que terminaron. Marcadores huecos rojos: límites alcanzados; cruces: problemas inviables. Las omisiones no se dibujan. La tabla agrupa por estado y conserva el número de intentos.")
             editorial_table(summary, hide_index=True, width="stretch")
-            editorial_table(df,hide_index=True,width="stretch")
+            with st.expander("Todas las ejecuciones del experimento"):
+                editorial_table(df,hide_index=True,width="stretch")
             st.download_button("Descargar experimento (CSV)",df.to_csv(index=False).encode("utf-8-sig"),"escalabilidad.csv","text/csv")
             st.caption("Tiempo total medido, incluida la preparación del problema; los timeouts no son óptimos. Los métodos omitidos no tienen tiempo registrado.")
 
@@ -630,6 +640,7 @@ def main():
     if page=="Análisis algorítmico":
         analysis_page(players,objective,identity)
         scaling_page(players,objective,identity)
+        st.html(section_label("05", "Validación de los puntos esperados", "La optimización depende de la calidad de la puntuación que recibe."))
         with st.expander("Validación histórica de las estimaciones"):
             st.caption("Se comparan predicciones de jornadas pasadas usando solo jornadas anteriores consecutivas, sin usar la media actual de temporada (evita fuga de información).")
             latest = max((w for p in players for w, _ in (p.history or p.recent)), default=0)

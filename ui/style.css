@@ -290,3 +290,33 @@
   .movement-item { gap:.3rem; }
   .market-summary>div { padding:.55rem .3rem; }
 }
+
+/* Fase F: cuaderno de experimentos, resultados y ejemplos. */
+.lab-problem,.lab-verdict { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-block:2px solid var(--ink); }
+.lab-problem>div,.lab-verdict>div { display:grid; align-content:start; gap:.3rem; padding:.75rem .6rem; min-width:0; }
+.lab-problem>div+div,.lab-verdict>div+div { border-left:1px solid var(--rule); }
+.lab-problem small,.lab-verdict small { font:.65rem/1.2 var(--mono); color:var(--muted); letter-spacing:.03em; }
+.lab-problem strong { font:700 1.6rem/1.05 var(--display); color:var(--green); }
+.lab-verdict strong { font:400 clamp(1.05rem,2.1vw,1.8rem)/1.1 var(--mono); color:var(--green); overflow-wrap:anywhere; }
+.lab-verdict b { font:700 1.35rem/1.1 var(--display); overflow-wrap:anywhere; }
+.lab-problem span,.lab-verdict span { font-size:.8rem; color:var(--muted); }
+.race-row { padding:.85rem 0; }
+.race-row .race-score .race-gap { color:var(--muted); font:.68rem/1.3 var(--mono); }
+.race-row.race-primary>div:first-child b { color:var(--green); }
+.race-row .race-score strong { font-size:1.35rem; }
+.didactic-example { border:1px solid var(--rule); padding:1rem; }
+.didactic-example header small { font:.67rem var(--mono); color:var(--muted); }
+.didactic-example h3 { font:700 1.65rem var(--display); color:var(--green); text-transform:uppercase; margin:.3rem 0; padding:0; }
+.didactic-example p { font-size:.85rem; margin:.6rem 0; }
+.didactic-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; border:1px solid var(--rule); background:var(--rule); }
+.didactic-grid>div { background:var(--paper); display:grid; gap:.28rem; padding:.6rem; min-width:0; }
+.didactic-grid b,.didactic-grid span { font:.76rem var(--mono); }
+.didactic-grid small { color:var(--muted); font:.62rem var(--mono); }
+.didactic-grid.result { margin-top:.6rem; }
+.didactic-grid.result>div:last-child { background:#E4E9DC; color:var(--green); }
+@media(max-width:740px) {
+  .lab-problem,.lab-verdict { grid-template-columns:1fr; }
+  .lab-problem>div+div,.lab-verdict>div+div { border-left:0; border-top:1px solid var(--rule); }
+  .lab-problem>div,.lab-verdict>div { padding:.6rem .25rem; }
+  .race-row .race-score strong { font-size:1.15rem; }
+}

@@ -85,6 +85,7 @@ def scaling_chart(rows: Sequence[Mapping]) -> Figure:
     fig, ax = _figure(4.0)
     completed = defaultdict(list)
     stopped = defaultdict(list)
+    infeasible = defaultdict(list)
     for row in rows:
         duration = row.get("Tiempo (ms)")
         if duration is None:
@@ -92,6 +93,8 @@ def scaling_chart(rows: Sequence[Mapping]) -> Figure:
         key = (row["Método"], row["Candidatos"])
         if row["Estado"] == "Límite alcanzado":
             stopped[key].append(duration)
+        elif row["Estado"] == "Inviable":
+            infeasible[key].append(duration)
         elif row["Estado"] != "Omitido":
             completed[key].append(duration)
     handles = []
@@ -105,8 +108,14 @@ def scaling_chart(rows: Sequence[Mapping]) -> Figure:
         if limits:
             x, y = zip(*limits)
             ax.scatter(x, y, marker=marker, s=60, facecolors="none", edgecolors=ALERT, linewidths=1.3)
-        if samples or limits:
+        impossible = sorted((n, median(v)) for (m, n), v in infeasible.items() if m == method)
+        if impossible:
+            x, y = zip(*impossible)
+            ax.scatter(x, y, marker="x", s=45, color=color)
+        if samples or limits or impossible:
             handles.append(Line2D([], [], color=color, marker=marker, linestyle=linestyle, label=method))
+    if infeasible:
+        handles.append(Line2D([], [], marker="x", color=MUTED, linestyle="none", label="Inviable"))
     if stopped:
         handles.append(Line2D([], [], marker="o", markerfacecolor="none", markeredgecolor=ALERT,
                               linestyle="none", label="Límite alcanzado"))
@@ -120,4 +129,52 @@ def scaling_chart(rows: Sequence[Mapping]) -> Figure:
                   ncols=2, frameon=False, fontsize=8, labelcolor=INK)
     else:
         ax.text(.5, .5, "Sin mediciones de tiempo disponibles", ha="center", va="center", transform=ax.transAxes, color=MUTED)
+    return fig
+
+
+def lab_score_chart(results: Mapping, optimum: int | None) -> Figure:
+    """Compara puntuaciones obtenidas, no resultados extrapolados."""
+    fig, ax = _figure(3.2)
+    names = list(results)
+    for i, name in enumerate(names):
+        result, _ = results[name]
+        if result.score is None:
+            ax.annotate("Omitido" if result.status == "skipped" else "Sin solución", (0, i),
+                        xytext=(5, 0), textcoords="offset points", va="center", color=MUTED, fontsize=8)
+            continue
+        value = result.score / 100
+        timeout = result.status == "timeout"
+        ax.barh(i, value, height=.54, color=METHOD_COLORS[name], edgecolor=ALERT if timeout else METHOD_COLORS[name],
+                hatch="///" if timeout else None)
+        ax.annotate(f"{value:.2f}", (value, i), xytext=(5 if value >= 0 else -5, 0),
+                    textcoords="offset points", va="center", ha="left" if value >= 0 else "right",
+                    fontsize=9, color=INK)
+    ax.set_yticks(range(len(names)), labels=names)
+    ax.invert_yaxis()
+    ax.axvline(0, color=MUTED, linewidth=.7)
+    if optimum is not None:
+        ax.axvline(optimum / 100, color=GREEN, linewidth=1.1, linestyle="--", label="Óptimo certificado")
+        ax.legend(frameon=False, loc="best", fontsize=8)
+    ax.set_xlabel("Puntos obtenidos", color=MUTED, fontsize=9)
+    ax.grid(axis="x", color=RULE, linewidth=.7)
+    ax.margins(x=.19)
+    return fig
+
+
+def pruning_chart(counts: Sequence[Mapping]) -> Figure:
+    """Contadores DFS comparables entre Backtracking y Branch and Bound."""
+    fig, ax = _figure(2.4)
+    grouped = defaultdict(dict)
+    for row in counts:
+        grouped[row["Método"]][row["Decisión"]] = row["Nodos"]
+    names = list(grouped)
+    pruned = [grouped[name].get("Podados", 0) for name in names]
+    others = [grouped[name].get("Otros visitados", 0) for name in names]
+    ax.barh(names, others, color="#A19885", label="Otros visitados", height=.5)
+    ax.barh(names, pruned, left=others, color=GREEN, label="Podados", height=.5)
+    ax.invert_yaxis()
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    ax.set_xlabel("Nodos registrados", color=MUTED, fontsize=9)
+    ax.grid(axis="x", color=RULE, linewidth=.7)
+    ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(0, 1.15), ncols=2, fontsize=8)
     return fig

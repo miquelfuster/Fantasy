@@ -81,4 +81,14 @@ def editorial_table(data, **kwargs) -> None:
     kwargs.setdefault("hide_index", True)
     kwargs.setdefault("width", "stretch")
     kwargs.setdefault("column_config", config)
-    st.dataframe(frame, **kwargs)
+    if "Pos." in frame.columns:
+        colors = {"POR": "#F2B134", "DEF": "#3E7CB1", "MED": "#E4572E", "DEL": "#14201A"}
+        def position_style(value: str) -> str:
+            background = colors.get(value)
+            if background is None:
+                return ""
+            ink = "#F2EFE6" if value in ("DEF", "DEL") else "#14201A"
+            return f"background-color: {background}; color: {ink}; font-weight: bold"
+        st.dataframe(frame.style.map(position_style, subset=["Pos."]), **kwargs)
+    else:
+        st.dataframe(frame, **kwargs)

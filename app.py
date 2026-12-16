@@ -18,6 +18,9 @@ from fantasy.lab import GUIDE, EXPLAIN, ORDER, compare, summarize
 
 from ui.editorial import catalogue_line, masthead, page_heading, stylesheet, state_chip, editorial_table
 from ui.tactical import pitch_markup
+from ui.reporting import (section_label, roster_summary, balance_equation, movement_list,
+                          comparison_summary, market_summary, scout_profiles)
+from ui.charts import score_comparison, history_chart, scaling_chart
 OBJECTIVES={"Estimación":"Estimación de la próxima jornada", "Media":"Media histórica", "Histórico":"Puntos acumulados", "Forma reciente":"Forma reciente ponderada"}
 STATUS={"optimal":"Óptimo certificado","feasible":"Factible","timeout":"Límite alcanzado","infeasible":"Inviable","skipped":"Omitido"}
 POSITIONS=("POR","DEF","MED","DEL")
@@ -68,9 +71,12 @@ def show_lineup(result,objective,budget,transfer=None):
             if transfer is None and budget is not None:
                 stats[2].metric("Presupuesto restante",euros(budget-viewed.cost))
             stats[-1].metric("Tiempo total",f"{elapsed*1000:.1f} ms")
-        left,right=st.columns([1.65,1],gap="large")
-        with left:
-            pitch(viewed,objective,new_ids=({p.id for p in viewed.players}-{p.id for p in transfer[0]}) if transfer else ())
+        if transfer is None:
+            left,right=st.columns([1.65,1],gap="large")
+            with left:
+                pitch(viewed,objective)
+        else:
+            right=st.container(key="transfer_verdict")
         with right:
             st.html('<div class="result-verdict"><small>ESTADO DE LA ALINEACIÓN</small>'+state_chip(viewed.status,STATUS[viewed.status])+'</div>')
             if certified:
@@ -96,7 +102,8 @@ def show_lineup(result,objective,budget,transfer=None):
 def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
     plan=build_transfer_plan(current,lineup.players,cash,**settings)
     st.subheader("Plan de fichajes")
-    st.caption("Simulación con los precios de mercado o importes personalizados. Vende primero y compra después. No se ejecutan operaciones.")
+    st.caption("Informe de dirección deportiva · simulación, no se ejecutan operaciones.")
+    st.html(section_label("01", "El cambio de equipo", "Compara el mejor once inicial con la alineación propuesta."))
     with st.container(key="transfer_statistics"):
         a,b,c,d=st.columns(4)
         a.metric("Saldo inicial",euros(cash))
@@ -105,6 +112,8 @@ def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
         d.metric("Saldo final",euros(plan.cash_after))
     if baseline is not None:
         delta=lineup.score-baseline.score
+        st.html(comparison_summary(baseline.score,lineup.score,baseline.cost,lineup.cost,
+                                  baseline.formation,lineup.formation))
         st.metric("Puntuación del once final",points(lineup.score),f"{delta/100:+.2f} pts frente al mejor once actual")
         st.caption(f"Mejor once de partida: {baseline.formation} · {points(baseline.score)} pts.")
         with st.expander("Comparación visual antes y después",expanded=True):
@@ -118,6 +127,15 @@ def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
             st.caption("Los jugadores marcados como «Fichaje» se incorporan al once.")
     else:
         st.caption("La plantilla inicial no permite formar un once completo con las formaciones solicitadas; no se calcula una mejora porcentual ficticia.")
+        pitch(lineup,objective,"Once optimizado",{p.id for p in plan.bought})
+    st.html(section_label("02", "Operaciones de mercado", "Realiza primero las ventas y después las incorporaciones. Los importes son los del escenario."))
+    left,right=st.columns(2,gap="medium")
+    with left:
+        st.html(movement_list(plan.sold,"Vender",objective,settings["sale_prices"],"No necesitas vender jugadores."))
+    with right:
+        st.html(movement_list(plan.bought,"Comprar",objective,settings["buy_prices"],"No necesitas fichar jugadores."))
+    st.html(section_label("03", "Conciliación de caja", "El objetivo es maximizar puntos; un saldo final de cero euros es válido."))
+    st.html(balance_equation(plan))
     if plan.sold or plan.bought:
         balance = cash
         journal = []
@@ -130,7 +148,8 @@ def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
                 journal.append({"Operación": action, "Jugador": p.name, "Pos.": p.position,
                                 "Puntos": None if value is None else value/100,
                                 "Movimiento (€)": change, "Saldo (€)": balance})
-        editorial_table(journal, hide_index=True, width="stretch")
+        with st.expander("Detalle de cada movimiento y saldo exacto"):
+            editorial_table(journal, hide_index=True, width="stretch")
     def moves(items,heading,empty,prices=None):
         st.markdown("#### "+heading+f" ({len(items)})")
         if not items:
@@ -178,7 +197,8 @@ def catalogue_page(players,objective,market=True):
         positions=st.multiselect("Posición",POSITIONS,key="market_pos")
     with c:
         clubs=st.multiselect("Club",sorted({p.club for p in players}),key="market_club")
-    statuses = st.multiselect("Disponibilidad", sorted({p.status for p in players}), key="market_status")
+    with st.container(key="market_status_filter"):
+        statuses = st.multiselect("Disponibilidad", sorted({p.status for p in players}), key="market_status")
     candidates=[p for p in players if (not statuses or p.status in statuses) and (not query or query in normalize(p.name+" "+p.club))
                 and (not positions or p.position in positions) and (not clubs or p.club in clubs)]
     left,right=st.columns(2)
@@ -196,17 +216,23 @@ def catalogue_page(players,objective,market=True):
         if s is None: return -float("inf")
         return s/(p.price/1e6) if order=="Rentabilidad (pts/M€)" else s
     candidates.sort(key=merit,reverse=True)
+    st.html(market_summary(candidates,len(players)))
     st.caption(f"{len(candidates)} jugadores encontrados · La rentabilidad no garantiza el rendimiento futuro.")
     if not candidates:
         st.info("No hay jugadores que coincidan con estos filtros.")
         return
-    editorial_table([player_row(p,objective) for p in candidates],hide_index=True,width="stretch")
-    with st.expander("Comparar hasta cuatro futbolistas"):
+    st.html(section_label("01", "Base de scouting", "Todos los resultados filtrados. Las columnas pueden ordenarse; los precios se mantienen en euros exactos."))
+    editorial_table([player_row(p,objective) for p in candidates],hide_index=True,width="stretch",
+                    column_order=["Jugador","Pos.","Club","Precio (€)","Puntos","Media","Estimación","Pts/M€","Estado (fuente)","Rival","Localía","Últimas jornadas"])
+    st.html(section_label("02", "Comparativa de fichajes", "Estudia hasta cuatro candidatos y llévalos a una simulación sin cambiar tu plantilla personal."))
+    with st.expander("Comparar hasta cuatro futbolistas",expanded=True):
         byid={p.id:p for p in candidates}
         chosen=st.multiselect("Comparar fichajes (máximo cuatro)",list(byid),
                               format_func=lambda i:label(byid[i]),max_selections=4)
         if chosen:
-            editorial_table([player_row(byid[i],objective) for i in chosen],hide_index=True,width="stretch")
+            st.html(scout_profiles([byid[i] for i in chosen],objective))
+            with st.expander("Estadísticas completas de los seleccionados"):
+                editorial_table([player_row(byid[i],objective) for i in chosen],hide_index=True,width="stretch")
             if st.button("Añadir a mi plantilla de simulación"):
                 personal = st.session_state.get("squad_ids", [])
                 missing = list(st.session_state.get("squad_missing", []))
@@ -215,16 +241,15 @@ def catalogue_page(players,objective,market=True):
                                   st.session_state.get("practice_seed", "Mercado"))
                 st.session_state["squad_missing"] = missing
                 st.success("Jugadores añadidos. Abre Mi equipo para trabajar con la simulación.")
-            values={byid[i].name+" · "+byid[i].club:score(byid[i],objective)/100
+            values={byid[i].name+" · "+str(i):score(byid[i],objective)/100
                     for i in chosen if score(byid[i],objective) is not None}
             series = [{"Jornada": w, "Puntos": v, "Jugador": byid[i].name + " · " + str(i)}
                       for i in chosen for w, v in (byid[i].history or byid[i].recent)]
             if series:
-                import pandas as pd
-                st.caption("Puntos observados por jornada")
-                st.scatter_chart(pd.DataFrame(series), x="Jornada", y="Puntos", color="Jugador")
+                st.caption("Puntos observados por jornada · las jornadas sin dato no se interpolan")
+                st.pyplot(history_chart(series),width="stretch")
             if values:
-                st.bar_chart({"Jugador":list(values),"Puntos":list(values.values())},x="Jugador",y="Puntos")
+                st.pyplot(score_comparison(values),width="stretch")
 
 def sample_catalogue(players,formation,objective,size,seed=42):
     return balanced_sample(players,formation,objective,size,seed)
@@ -499,6 +524,7 @@ def squad_settings(players,objective):
                 st.session_state["_squad_cash"]=saved.cash/1_000_000
             except ValueError as exc:
                 st.error(str(exc))
+    st.html(section_label("01", "Plantilla de partida", "Selecciona tus jugadores o utiliza el modo entrenamiento."))
     previous=st.session_state.get("_squad_ids",st.session_state.get("squad_ids",[]))
     missing=(set(previous)|set(st.session_state.get("squad_missing",[])))-byid.keys()
     if missing:
@@ -529,6 +555,8 @@ def squad_settings(players,objective):
     st.download_button("Descargar mi plantilla (JSON)",encode_squad([*ids,*sorted(missing)],cash),"mi-plantilla.json","application/json")
     b.metric("Jugadores actuales",len(current))
     c.metric("Valor de la plantilla",euros(sum(p.price for p in current)))
+    st.html(roster_summary(current))
+    st.html(section_label("02", "Estrategia de mercado", "Elige si quieres cambiar jugadores, completar la plantilla o alinear los que ya tienes."))
     mode=st.selectbox("Qué quieres hacer",("Optimizar con fichajes y ventas","Completar sin vender","Solo elegir el once actual"),
                       key="squad_mode")
     settings={"reserves":(),"sale_prices":{},"buy_prices":{},"max_sales":None}
@@ -675,6 +703,8 @@ def main():
     scenario=(identity,page,mode,tuple(p.id for p in available),tuple(p.id for p in current),cash,budget,
               formation,objective,locked,tuple(excluded),method,limit,repr(settings))
     action="Optimizar mi equipo" if transfer else "Calcular mejor once"
+    if page=="Mi equipo":
+        st.html(section_label("03", "Ejecutar optimización", "Se respeta la formación, las restricciones y el capital disponible."))
     if st.button(action,type="primary",width="stretch",disabled=(keep_all and len(current)-len(settings["reserves"])>11) or (page=="Mi equipo" and bool(st.session_state.get("squad_missing")))):
         st.session_state.pop("v2_result",None)
         try:

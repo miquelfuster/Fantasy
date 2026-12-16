@@ -429,6 +429,15 @@ def refresh_catalogue():
         st.session_state["catalogue_error"]=str(exc)
 
 
+def squad_controls():
+    """Editable tactical settings for the personal squad in this session."""
+    prefixes = ("reserve_", "sales_ids_", "buy_ids_", "sale_prices_", "buy_prices_", "max_sales_",
+                "lock_Mi equipo", "exclude_Mi equipo", "opt_clubs_Mi equipo", "statuses_Mi equipo")
+    names = {"healthy_Mi equipo", "squad_mode", "owned_formation", "limit_squad_sales"}
+    return {key: st.session_state[key] for key in st.session_state
+            if key in names or key.startswith(prefixes)}
+
+
 def activate_practice(ids, cash_m, seed):
     state = st.session_state
     if "practice_backup" not in state:
@@ -448,7 +457,6 @@ def squad_settings(players,objective):
         left,right=st.columns([2,1],vertical_alignment="center")
         with left:
             st.html('<div class="practice-copy"><b>Modo entrenamiento</b><span>Un once aleatorio de futbolistas del catálogo y saldo simulado. No modifica tu cuenta Fantasy.</span></div>')
-        with left:
             with st.expander("Configurar escenario"):
                 cash_range = st.slider("Intervalo de saldo (M€)", 0, 100, (5, 35))
                 cap = st.number_input("Valor máximo del once (M€, 0 = libre)", 0, 10000, 0)
@@ -458,19 +466,17 @@ def squad_settings(players,objective):
                     seed=random.SystemRandom().randrange(1,2**32)
                     trial=random_squad(players, objective, seed, squad_cap=cap*1_000_000 or None, cash_range=cash_range)
                     activate_practice([p.id for p in trial.players], trial.cash / 1_000_000, seed)
-                    st.session_state["squad_mode"]="Optimizar con fichajes y ventas"
-                    st.session_state["owned_formation"]="Automática"
-                    st.session_state.pop("v2_result",None)
-                    st.session_state.pop("alternative",None)
-                    for key in list(st.session_state):
-                        if key.startswith(("reserve_","sales_ids_","buy_ids_","lock_Mi equipo","exclude_Mi equipo","opt_clubs_Mi equipo","statuses_Mi equipo","max_sales_")) or key=="healthy_Mi equipo":
-                            del st.session_state[key]
+                    for key in squad_controls():
+                        del st.session_state[key]
                 except ValueError as exc:
                     st.error(str(exc))
         if "practice_seed" in st.session_state:
             st.caption(f"Simulación activa · {st.session_state['practice_seed']}. El guardado local está suspendido.")
             if st.button("Volver a mi plantilla anterior"):
                 ids,cash,missing=st.session_state.pop("practice_backup")
+                for key in squad_controls():
+                    del st.session_state[key]
+                st.session_state.update(st.session_state.get("personal_controls", {}))
                 st.session_state.pop("practice_seed",None)
                 st.session_state["squad_ids"]=ids
                 st.session_state["_squad_ids"]=ids
@@ -554,7 +560,7 @@ def squad_settings(players,objective):
                 settings["max_sales"]=0
                 if len(current)-len(reserves)>11:
                     st.warning("Selecciona suficientes suplentes para dejar como máximo once titulares obligatorios.")
-            elif st.checkbox("Limitar número de ventas"):
+            elif st.checkbox("Limitar número de ventas", key="limit_squad_sales"):
                 settings["max_sales"]=int(st.number_input("Máximo de ventas",min_value=0,max_value=len(current),value=min(3,len(current)),step=1,key="max_sales_"+str(len(current))))
             sales_ids=st.multiselect("Personalizar precio de venta",[i for i in ids if i not in reserves],
                                      format_func=lambda i:label(byid[i]),key="sales_ids_"+str(tuple(ids)))
@@ -666,6 +672,8 @@ def main():
         locked=tuple(sorted(set(mandatory)|protected))
         excluded=st.multiselect("Jugadores excluidos",[i for i in byid if i not in locked],
                                 format_func=lambda i:label(byid[i]),key="exclude_"+page+identity+objective+mode)
+    if page == "Mi equipo" and "practice_seed" not in st.session_state:
+        st.session_state["personal_controls"] = squad_controls()
     method="Branch and Bound"
     limit=3.
     if budget is not None:

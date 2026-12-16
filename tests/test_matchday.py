@@ -59,6 +59,8 @@ def test_practice_ui_restore_and_market():
     assert not app.exception
     assert not any(b.label=="Jugadores" for b in app.button)
     next(b for b in app.button if b.label=="Mi equipo").click().run()
+    next(b for b in app.selectbox if b.label=="Formación").select("5-3-2").run()
+    next(b for b in app.checkbox if b.label=="Limitar número de ventas").check().run()
     next(b for b in app.button if b.label=="Generar equipo aleatorio").click().run()
     assert not app.exception
     assert len(app.session_state["squad_ids"])==11
@@ -67,6 +69,8 @@ def test_practice_ui_restore_and_market():
     assert not app.exception and app.session_state["v2_result"][1][0] is not None
     next(b for b in app.button if b.label=="Volver a mi plantilla anterior").click().run()
     assert not app.exception and app.session_state["squad_ids"]==original
+    assert app.session_state["owned_formation"]=="5-3-2"
+    assert app.session_state["limit_squad_sales"]
     assert app.session_state["squad_cash"]==12.
     next(b for b in app.button if b.label=="Mercado").click().run()
     assert not app.exception

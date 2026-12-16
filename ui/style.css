@@ -320,3 +320,27 @@
   .lab-problem>div,.lab-verdict>div { padding:.6rem .25rem; }
   .race-row .race-score strong { font-size:1.15rem; }
 }
+
+/* Fase G: refinamiento de legibilidad y densidad después de revisar Chromium. */
+.stApp [data-testid="stMetricValue"] * { font-family:var(--mono)!important; font-variant-numeric:tabular-nums; }
+.stApp [data-testid="stMetricDelta"] * { font-family:var(--mono)!important; }
+.page-heading { padding-top:.7rem; padding-bottom:.8rem; }
+.page-heading h1 { font-size:clamp(2.5rem,4.7vw,4.1rem); }
+.st-key-market_filters [data-testid="stHorizontalBlock"] { gap:.7rem; }
+.stApp [data-testid="stBaseButton-primary"] p { font-weight:600; }
+@media(min-width:741px) {
+  .stMainBlockContainer { padding-top:1.55rem; }
+  .st-key-mast { padding-block:.45rem; }
+  .market-summary>div { padding:.45rem .5rem; }
+  .market-summary strong { font-size:1.55rem; }
+  .roster-summary>span { padding:.45rem .45rem; }
+}
+@media(max-width:740px) {
+  .page-heading h1 { font-size:clamp(2.15rem,9vw,2.9rem); }
+  .comparison-strip b,.comparison-strip strong { font-size:1rem; }
+  .balance-part strong { font-size:.8rem; }
+  .stApp [data-testid="stMetricValue"] { word-break:normal; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .stApp *, .stApp *::before, .stApp *::after { animation-duration:.01ms!important; transition-duration:.01ms!important; }
+}

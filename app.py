@@ -187,19 +187,23 @@ def player_row(p,objective):
             "Estado (fuente)":p.status}
 
 
-def catalogue_page(players,objective,market=True):
+def catalogue_page(players,objective,market=True,search_slot=None):
     import unicodedata
     def normalize(s):
         return "".join(c for c in unicodedata.normalize("NFKD",s.casefold()) if not unicodedata.combining(c))
-    a,b,c=st.columns([2,1,1])
-    with a:
-        query=normalize(st.text_input("Buscar por jugador o club",key="market_search").strip())
-    with b:
-        positions=st.multiselect("Posición",POSITIONS,key="market_pos")
-    with c:
-        clubs=st.multiselect("Club",sorted({p.club for p in players}),key="market_club")
-    with st.container(key="market_status_filter"):
-        statuses = st.multiselect("Disponibilidad", sorted({p.status for p in players}), key="market_status")
+    search_box = search_slot if search_slot is not None else st.container()
+    with search_box:
+        query=normalize(st.text_input("Buscar por jugador o club",key="market_search",
+                                      placeholder="Nombre o equipo").strip())
+    with st.container(key="market_filters"):
+        a,b,c=st.columns([1,1.3,1])
+        with a:
+            positions=st.multiselect("Posición",POSITIONS,key="market_pos",placeholder="Todas")
+        with b:
+            clubs=st.multiselect("Club",sorted({p.club for p in players}),key="market_club",placeholder="Todos")
+        with c:
+            statuses=st.multiselect("Disponibilidad",sorted({p.status for p in players}),key="market_status",
+                                    placeholder="Todos los estados")
     candidates=[p for p in players if (not statuses or p.status in statuses) and (not query or query in normalize(p.name+" "+p.club))
                 and (not positions or p.position in positions) and (not clubs or p.club in clubs)]
     left,right=st.columns(2)
@@ -229,7 +233,7 @@ def catalogue_page(players,objective,market=True):
     with st.expander("Comparar hasta cuatro futbolistas",expanded=True):
         byid={p.id:p for p in candidates}
         chosen=st.multiselect("Comparar fichajes (máximo cuatro)",list(byid),
-                              format_func=lambda i:label(byid[i]),max_selections=4)
+                              format_func=lambda i:label(byid[i]),max_selections=4,placeholder="Selecciona futbolistas")
         if chosen:
             st.html(scout_profiles([byid[i] for i in chosen],objective))
             with st.expander("Estadísticas completas de los seleccionados"):
@@ -576,7 +580,7 @@ def squad_settings(players,objective):
         st.caption("Maximiza puntos. Se admite un saldo final de 0 €. Los jugadores actuales que no sean titulares ni suplentes protegidos se venden.")
         with st.expander("Suplentes, límite de ventas y precios",expanded=False):
             reserves=st.multiselect("Suplentes que quiero conservar fuera del once",ids,
-                         format_func=lambda i:label(byid[i]),key="reserve_"+str(tuple(ids)))
+                         format_func=lambda i:label(byid[i]),key="reserve_"+str(tuple(ids)),placeholder="Ninguno")
             settings["reserves"]=tuple(reserves)
             if mode=="Completar sin vender":
                 settings["max_sales"]=0
@@ -585,9 +589,9 @@ def squad_settings(players,objective):
             elif st.checkbox("Limitar número de ventas", key="limit_squad_sales"):
                 settings["max_sales"]=int(st.number_input("Máximo de ventas",min_value=0,max_value=len(current),value=min(3,len(current)),step=1,key="max_sales_"+str(len(current))))
             sales_ids=st.multiselect("Personalizar precio de venta",[i for i in ids if i not in reserves],
-                                     format_func=lambda i:label(byid[i]),key="sales_ids_"+str(tuple(ids)))
+                                     format_func=lambda i:label(byid[i]),key="sales_ids_"+str(tuple(ids)),placeholder="Ninguno")
             buy_ids=st.multiselect("Personalizar precio de compra",[i for i in byid if i not in ids],
-                                   format_func=lambda i:label(byid[i]),key="buy_ids_"+str(tuple(ids)))
+                                   format_func=lambda i:label(byid[i]),key="buy_ids_"+str(tuple(ids)),placeholder="Ninguno")
             for key,selected,title in (("sale_prices",sales_ids,"Venta"),("buy_prices",buy_ids,"Compra")):
                 for i in selected:
                     settings[key][i]=int(st.number_input(f"{title} · {byid[i].name} (€)",min_value=1,max_value=10**12,
@@ -625,6 +629,8 @@ def main():
     with st.container(key="score_settings"):
         if page == "Optimizador":
             scoring, finances, tactics = st.columns([1.25, 1, 1], gap="medium")
+        elif page == "Mercado":
+            scoring, search_slot = st.columns([1,1.5],gap="medium")
         else:
             scoring = st.container()
         with scoring:
@@ -635,7 +641,7 @@ def main():
                                           "da más peso a las últimas jornadas. Sin historial reciente, "
                                           "ambas usan la media de temporada.")
     if page=="Mercado":
-        catalogue_page(players,objective,True)
+        catalogue_page(players,objective,True,search_slot)
         return
     if page=="Análisis algorítmico":
         analysis_page(players,objective,identity)
@@ -683,9 +689,9 @@ def main():
         available=players
     if not owned:
         with st.expander("Filtros y restricciones"):
-            clubs=st.multiselect("Equipos considerados",sorted({p.club for p in players}),key="opt_clubs_"+page+identity)
+            clubs=st.multiselect("Equipos considerados",sorted({p.club for p in players}),key="opt_clubs_"+page+identity,placeholder="Todos los clubes")
             healthy=st.checkbox("Solo estado OK según la fuente",value=False,key="healthy_"+page)
-            statuses=st.multiselect("Estados que quieres excluir",sorted({p.status for p in players}),key="statuses_"+page+identity)
+            statuses=st.multiselect("Estados que quieres excluir",sorted({p.status for p in players}),key="statuses_"+page+identity,placeholder="Ninguno")
             current_ids={p.id for p in current}
             available=tuple(p for p in players if
                             (keep_all and p.id in current_ids) or
@@ -697,10 +703,10 @@ def main():
     protected=({p.id for p in current}-set(settings["reserves"])) if keep_all else set()
     with st.expander("Jugadores obligatorios y excluidos"):
         mandatory=st.multiselect("Jugadores obligatorios",[i for i in byid if i not in protected],
-                                  format_func=lambda i:label(byid[i]),key="lock_"+page+identity+objective+mode)
+                                  format_func=lambda i:label(byid[i]),key="lock_"+page+identity+objective+mode,placeholder="Ninguno")
         locked=tuple(sorted(set(mandatory)|protected))
         excluded=st.multiselect("Jugadores excluidos",[i for i in byid if i not in locked],
-                                format_func=lambda i:label(byid[i]),key="exclude_"+page+identity+objective+mode)
+                                format_func=lambda i:label(byid[i]),key="exclude_"+page+identity+objective+mode,placeholder="Ninguno")
     if page == "Mi equipo" and "practice_seed" not in st.session_state:
         st.session_state["personal_controls"] = squad_controls()
     method="Branch and Bound"

@@ -55,3 +55,7 @@ La plantilla se organiza en partida, estrategia y ejecución. El informe de resu
 ## Fase F — laboratorio editorial
 
 La lectura sigue cinco apartados: problema, ejecución, estrategias, escalabilidad y validación. El marcador distingue puntuación, duración transcurrida, estado y brecha solo cuando hay óptimo certificado. Se añade una gráfica de puntuaciones (con línea del óptimo únicamente si está probado), un ejemplo didáctico independiente de dos posiciones y consulta de pseudocódigo. Los contadores DFS se comparan solo entre Backtracking y Branch and Bound. Las gráficas de escalabilidad distinguen las medianas de búsquedas terminadas, los límites alcanzados y los escenarios inviables; las omisiones no reciben tiempos. Las tablas de experimentos agrupan por estado y conservan el CSV de cada ejecución. El cálculo de los algoritmos y los datos de entrada no cambian.
+
+## Fase G — criterios de aceptación y revisión
+
+Se revisaron capturas de Chromium a 390 y 1440 px de las fases C–E, y se compactó la cabecera y la fila de filtros. Se han añadido regresiones de presentación en `ui/test_presentation.py`, independientes de las pruebas compartidas: siete formaciones, importes exactos, estados, escapes HTML, casos de puntuación negativa y ausente, gráficas sin tiempos ficticios y recorrido de comparación y escalabilidad. La revisión de la rama debe incluir la ejecución completa de pytest, pip check, la consulta real, los recorridos de navegador y la inspección de capturas. No se declaran superadas las verificaciones hasta que lo acrediten las ejecuciones.

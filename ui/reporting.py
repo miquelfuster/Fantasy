@@ -3,7 +3,7 @@ from collections import Counter
 from html import escape
 from typing import Collection, Mapping, Sequence
 
-from fantasy.catalog import Footballer
+from fantasy.catalog import Footballer, status_label
 from fantasy.optimizer import score
 from fantasy.transfers import TransferPlan
 from ui.tactical import format_millions, format_points
@@ -57,8 +57,8 @@ def movement_list(
     prices: Mapping[int, int], empty: str,
 ) -> str:
     """Las listas utilizan los mismos jugadores y precios que el plan validado."""
-    kind = "out" if action == "Vender" else "in"
-    sign = "+" if kind == "out" else "−"
+    kind = "out" if action == "Vender" else "in" if action in ("Comprar","Fichar") else "keep"
+    sign = "+" if kind == "out" else "−" if kind == "in" else ""
     items = []
     for p in sorted(players, key=lambda p: (POSITIONS.index(p.position), p.name.casefold(), p.id)):
         price = prices.get(p.id, p.price)
@@ -116,7 +116,7 @@ def scout_profiles(players: Sequence[Footballer], objective: str) -> str:
         value = score(p, objective)
         efficiency = "N/D" if value is None else f"{value * 10_000 / p.price:.2f}".replace(".", ",")
         rival = escape(p.opponent or "N/D")
-        status = escape(p.status)
+        status = escape(status_label(p.status))
         cards.append(
             '<article class="scout-profile">'
             f'<span class="position-tag pos-{p.position.lower()}">{p.position}</span>'

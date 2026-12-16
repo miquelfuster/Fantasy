@@ -38,8 +38,9 @@ def catalogue_line(catalog: Catalogue) -> str:
         pass
     return (
         f'<div class="catalogue-line"><b>{escape(catalog.source)}</b>'
-        f'<span>{len(catalog.players)} jugadores · {len({p.club for p in catalog.players})} clubes</span>'
-        f'<span>{catalog.omitted} registros omitidos</span><span>Consulta {escape(date_label)}</span></div>'
+        f'<span>{len(catalog.players)} jugadores · {sum(p.available for p in catalog.players)} disponibles · {len({p.club for p in catalog.players})} clubes</span>'
+        f'<span>{catalog.out_of_league} fuera de liga descartados · {"Calendario contrastado" if catalog.roster_verified else "Calendario no verificado"}</span>'
+        f'<span>Consulta {escape(date_label)}</span></div>'
     )
 
 

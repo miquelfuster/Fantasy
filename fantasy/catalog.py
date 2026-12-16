@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 import json
 from tempfile import NamedTemporaryFile
 
@@ -13,6 +13,30 @@ BASE = "https://fantasy-api.llt-services.com/api"
 CACHE = Path(__file__).resolve().parents[1] / ".fantasy-cache" / "market.json"
 POSITION_MAP = {1:"POR", 2:"DEF", 3:"MED", 4:"DEL"}
 MAX_BYTES = 16_000_000
+STATUS_LABELS = {"ok": "Disponible", "injured": "Lesionado", "suspended": "Sancionado",
+                 "doubtful": "Duda", "out_of_league": "Fuera de la liga",
+                 "desconocido": "Sin confirmar"}
+
+
+def player_status(value):
+    return str(value or "desconocido").strip().casefold() or "desconocido"
+
+
+def status_label(value):
+    return STATUS_LABELS.get(value, f"Sin confirmar ({value})")
+
+
+def photo_url(value):
+    # Only the provider's HTTPS player portraits, never arbitrary imported URLs.
+    if not isinstance(value, str):
+        return None
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return None
+    if parts.scheme == "https" and parts.netloc == "assets-fantasy.llt-services.com" and parts.path.startswith("/players/") and not any(c in value for c in ('"', "'", "(", ")", "\n", "\r")):
+        return value
+    return None
 
 
 @dataclass(frozen=True)
@@ -30,6 +54,13 @@ class Footballer:
     venue: str | None = None
 
     history: tuple[tuple[int, int], ...] = ()  # jornadas observadas, en orden cronológico
+
+    image: str | None = None
+
+    @property
+    def available(self):
+        # A positive confirmation, not the absence of an injury flag.
+        return player_status(self.status) == "ok"
 
     def projection(self):
         """Estimación transparente: 60% media, 40% últimas 5 jornadas disponibles."""
@@ -49,6 +80,17 @@ class Catalogue:
     captured_at: str
     omitted: int = 0
     week: int | None = None
+    out_of_league: int = 0
+    roster_verified: bool = False
+
+    def age_hours(self):
+        try:
+            captured = datetime.fromisoformat(self.captured_at)
+            if captured.tzinfo is None:
+                return float("inf")
+            return max(0, (datetime.now(timezone.utc) - captured).total_seconds() / 3600)
+        except (ValueError, TypeError):
+            return float("inf")
 
 
 def _integer(value):
@@ -122,6 +164,8 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
             if isinstance(team,dict) and team.get("id") is not None and team.get("name"):
                 lookup[str(team["id"])] = str(team["name"])
     fixtures={}
+    fixture_ids=set()
+    fixture_names=set()
     if calendar is not None:
         try:
             for match in _entries(calendar, ("matches","elements")):
@@ -136,14 +180,18 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
                 hn=home.get("name") or lookup.get(hid)
                 an=away.get("name") or lookup.get(aid)
                 if hn and an and hid!=aid:
+                    fixture_ids.update((hid,aid))
+                    fixture_names.update((hn,an))
                     fixtures[hid]=(an,"Casa")
                     fixtures[aid]=(hn,"Fuera")
                     fixtures[hn]=(an,"Casa")
                     fixtures[an]=(hn,"Fuera")
         except ValueError:
             pass  # El calendario es complementario; nunca inventar rivales.
+    roster_verified = len(fixture_ids) == 20 and len(fixture_names) == 20
     result = {}
     omitted = 0
+    departed = 0
     for entry in _entries(payload, ("players","elements")):
         try:
             if not isinstance(entry,dict):
@@ -151,6 +199,11 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
             p = entry.get("playerMaster",entry)
             if not isinstance(p,dict):
                 raise ValueError()
+            status = player_status(p.get("playerStatus"))
+            if status == "out_of_league":
+                departed += 1
+                omitted += 1
+                continue
             pos = POSITION_MAP.get(_integer(p.get("positionId")))
             if pos is None:  # no incluir entrenadores
                 omitted += 1
@@ -161,7 +214,12 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
             team = p.get("team") or {}
             if not isinstance(team,dict):
                 team = {"id":team}
-            club = team.get("name") or lookup.get(str(team.get("id",p.get("teamId"))))
+            team_id = str(team.get("id",p.get("teamId")))
+            club = lookup.get(team_id) or team.get("name")
+            if roster_verified and ((team_id != "None" and team_id not in fixture_ids) or (team_id == "None" and club not in fixture_names)):
+                departed += 1
+                omitted += 1
+                continue
             if pid<=0 or price<=0 or not isinstance(name,str) or not name.strip() or not isinstance(club,str) or not club.strip():
                 raise ValueError()
             points = _optional_int(p.get("points"))
@@ -171,7 +229,7 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
                                       fixtures.get(club,(None,None)))
             record = Footballer(pid,name.strip(),club.strip(),pos,price,points,average,
                                 tuple(reversed(history[-5:])),
-                                str(p.get("playerStatus") or "desconocido"),rival,venue,history)
+                                status,rival,venue,history,photo_url(p.get("image")))
             if pid in result and result[pid]!=record:
                 raise RuntimeError("La fuente contiene identificadores duplicados incompatibles.")
             result[pid]=record
@@ -180,7 +238,7 @@ def parse_catalog(payload, teams=None, source="LaLiga Fantasy · lectura públic
     if not result:
         raise ValueError("No hay jugadores con identidad, club, posición y precio válidos.")
     return Catalogue(tuple(sorted(result.values(),key=lambda p:p.id)),source,
-                     captured_at or datetime.now(timezone.utc).isoformat(),omitted,week)
+                     captured_at or datetime.now(timezone.utc).isoformat(),omitted,week,departed,roster_verified)
 
 
 def _get(path, **params):
@@ -222,7 +280,7 @@ def fetch_catalog(cache=CACHE):
     # Nunca reemplazar una instantánea completa por una respuesta parcial inesperada.
     if len(catalog.players)<200 or len({p.club for p in catalog.players})<10:
         raise ValueError("Respuesta incompleta: menos de 200 jugadores o 10 clubes. Se conserva la copia anterior.")
-    if not any(p.points is not None or p.average is not None for p in catalog.players):
+    if not any(p.available and (p.points is not None or p.average is not None) for p in catalog.players):
         raise ValueError("La fuente no proporcionó puntuaciones de la temporada.")
     if cache is not None:
         cache.parent.mkdir(parents=True,exist_ok=True)

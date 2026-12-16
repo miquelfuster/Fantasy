@@ -1,5 +1,5 @@
 """Comparison of measured runs; no invented metrics or ranking of timeouts as optima."""
-from fantasy.optimizer import METHODS, optimize
+from fantasy.optimizer import optimize
 
 EXPLAIN={
     "Fuerza bruta":("Enumerar","Prueba cada once que cumple las posiciones. Garantiza el máximo si termina.","O(k · ∏ C(nᵢ,qᵢ))"),
@@ -34,22 +34,3 @@ def summarize(results):
     fastest=min(certified,key=lambda x:x[1])[0] if certified else None
     return {"lower":lower,"upper":upper,"optimum":optimum,"conflict":conflict,
             "infeasible":infeasible and not conflict,"fastest":fastest}
-
-# k = plazas del once, n = candidatos, F = mayor frontera, L = multiplicadores.
-GUIDE = {
-    "Fuerza bruta": (
-        "para cada combinación que cumple las cuotas:\n    si cabe y mejora el récord: guardar once",
-        "Cada once cuesta O(k) de evaluar. Los generadores conservan los grupos y la selección en O(n+k)."),
-    "Greedy": (
-        "ordenar por puntos/precio\npara cada candidato: elegir si queda una extensión asequible",
-        "Ordenar cuesta O(n log n). Precalcular costes mínimos de sufijos requiere O(nk) en tiempo y espacio."),
-    "Backtracking": (
-        "abrir la raíz\nmientras queden ramas: probar incluir o saltar\n    descartar si el mínimo coste restante supera el saldo",
-        "Hasta 2ⁿ ramas, con selecciones de hasta k elementos. La pila DFS y las tablas de sufijos ocupan O(nk)."),
-    "Branch and Bound": (
-        "iniciar récord con un once factible\npara cada rama factible:\n    si cota superior ≤ récord: podar\n    si no: explorar y actualizar récord",
-        "Hasta 2ⁿ ramas. Las cotas usan L tablas de sufijos de O(nk) y un registro de dominancia limitado a 100.000 entradas."),
-    "Programación dinámica": (
-        "para cada posición y cuota: extender estados (coste, puntos)\neliminar dominados en la misma cuota\ncombinar fronteras de las cuatro posiciones",
-        "Con F estados por frontera se ordenan hasta O(F) estados por transición local; combinar dos fronteras prueba hasta F² pares. Las selecciones almacenadas añaden un factor k al espacio."),
-}

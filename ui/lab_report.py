@@ -1,4 +1,4 @@
-"""Representación de resultados medidos y ejemplos didácticos del laboratorio."""
+"""Representación de resultados medidos del laboratorio."""
 from html import escape
 from typing import Mapping
 
@@ -46,7 +46,7 @@ def lab_verdict(diagnosis: Mapping) -> str:
 
 
 def race_markup(name: str, result: Lineup, elapsed: float, maximum: float, optimum: int | None) -> str:
-    verb, explanation, _ = EXPLAIN[name]
+    verb, _, _ = EXPLAIN[name]
     skipped = result.status == "skipped"
     duration = "—" if skipped else f"{elapsed * 1000:.3f}".replace(".", ",") + " ms"
     fraction = 0 if skipped else min(100., max(0., elapsed / max(maximum, 1e-12) * 100.))
@@ -56,30 +56,9 @@ def race_markup(name: str, result: Lineup, elapsed: float, maximum: float, optim
     status = state_chip(result.status, STATUS[result.status])
     return (
         f'<article class="race-row race-{result.status}{kind}">'
-        f'<div><small>{escape(verb.upper())}</small><b>{escape(name)}</b><span>{escape(explanation)}</span></div>'
+        f'<div><b>{escape(name)}</b><span>{escape(verb)}</span></div>'
         f'<div class="race-time"><small>TIEMPO TRANSCURRIDO</small><strong>{duration}</strong>'
         f'<div class="race-track" aria-hidden="true"><i style="width:{fraction:.3f}%"></i></div></div>'
         f'<div class="race-score"><small>PUNTUACIÓN</small><strong>{score}</strong>{status}'
         f'<span class="race-gap">Brecha certificada: {gap}</span></div></article>'
-    )
-
-
-def didactic_example() -> str:
-    """Problema mínimo independiente; no es una traza de los solvers."""
-    return (
-        '<section class="didactic-example">'
-        '<header><small>EJEMPLO DIDÁCTICO · NO ES UNA EJECUCIÓN REAL</small>'
-        '<h3>Por qué una decisión local puede fallar</h3></header>'
-        '<p>Dos posiciones, una plaza por posición y un presupuesto de 10 unidades. '
-        'Queremos maximizar los puntos, no ahorrar.</p>'
-        '<div class="didactic-grid"><div><b>POSICIÓN A</b><span>A1 · coste 4 · 8 pts</span>'
-        '<span>A2 · coste 6 · 11 pts</span></div>'
-        '<div><b>POSICIÓN B</b><span>B1 · coste 4 · 10 pts</span>'
-        '<span>B2 · coste 6 · 12 pts</span></div></div>'
-        '<div class="didactic-grid result"><div><small>ELECCIÓN LOCAL POR RENTABILIDAD</small>'
-        '<b>B1 + A1 = 18 pts</b><span>Coste 8</span></div>'
-        '<div><small>MEJOR COMBINACIÓN FACTIBLE</small><b>B1 + A2 = 21 pts</b><span>Coste 10</span></div></div>'
-        '<p>Fuerza bruta examina los cuatro pares; Backtracking descarta el par que cuesta 12. '
-        'Branch and Bound puede además descartar ramas cuya cota no supere 21. '
-        'La programación dinámica conserva alternativas no dominadas y combina las posiciones.</p></section>'
     )

@@ -15,7 +15,7 @@ python -m streamlit run app.py
 
 El catálogo se obtiene mediante una consulta pública de solo lectura a LaLiga Fantasy (maestro de jugadores, equipos, jornada actual y calendario). Se descarta el estado `out_of_league` y, cuando hay un calendario completo de 20 clubes, se contrasta la pertenencia a la competición. Los onces nuevos y el análisis algorítmico solo utilizan futbolistas con estado `ok`; las lesiones, sanciones, dudas y estados sin confirmar se ven en el mercado, pero quedan excluidos de las recomendaciones.
 
-La aplicación intenta actualizar los datos al iniciar una sesión y cada cuatro horas de uso; también permite actualizarlos manualmente. Si la fuente falla, se conserva la última instantánea local disponible y se informa del fallo. Una copia de más de 24 horas permite consultar el mercado, pero no calcular alineaciones nuevas. No se inventan jugadores ni puntuaciones. La disponibilidad es el estado comunicado por LaLiga Fantasy y no garantiza que el jugador vaya a ser titular. El programa no es oficial y no realiza transacciones reales. Los datos locales de mercado y plantilla no se versionan.
+La aplicación intenta actualizar los datos al iniciar una sesión y cada cuatro horas de uso; también permite actualizarlos manualmente. Si la fuente falla, se conserva la última instantánea local disponible y se informa del fallo. Una copia de más de 24 horas permite consultar el mercado, pero no calcular alineaciones nuevas. No se inventan jugadores ni puntuaciones. La disponibilidad es el estado comunicado por LaLiga Fantasy y no garantiza que el jugador vaya a ser titular. El programa no es oficial y no realiza transacciones reales. Los datos locales de mercado y plantilla no se versionan. Una instalación nueva necesita una consulta correcta al servicio; si no responde y no existe una copia, se muestra un aviso y el botón de reintento, no se cargan datos ficticios.
 
 ## Código
 
@@ -42,9 +42,17 @@ La estimación combina un 60 % de la media de temporada y un 40 % de la media de
 
 La fuerza bruta se utiliza como referencia en muestras pequeñas. El análisis compara los mismos candidatos, formación, presupuesto y objetivo; las búsquedas interrumpidas se distinguen de los óptimos certificados. Los métodos exactos pueden tener un coste exponencial en el peor caso.
 
-En Mi equipo, el saldo final es el saldo inicial más los ingresos de las ventas menos el coste de los fichajes. Si se fija un máximo de ventas, la búsqueda puede recurrir a programación dinámica para controlar cuántos jugadores deben conservarse. La formación automática compara siete formaciones; no se afirma que la mejor encontrada sea óptima si alguna formación sigue sin certificar.
+Una cota superior sencilla suma los mejores puntos por posición, ignorando el precio. En Branch and Bound se ajusta además por presupuesto: para un multiplicador no negativo se puntúa cada candidato como puntos menos multiplicador por precio y se añade al final el multiplicador por el saldo restante. Esto relaja la restricción salarial y proporciona una cota que nunca infravalora el máximo factible. Una rama puede podarse si su cota no supera la puntuación del mejor once encontrado.
+
+Para repetir la comparación desde la web, selecciona Análisis algorítmico y prueba 15, 40 y 100 candidatos, con la misma formación y objetivo. Los cinco métodos usan la misma muestra y presupuesto en cada comparación. La muestra se genera con semilla fija; los valores y tiempos pueden cambiar con la fecha del catálogo y el ordenador.
+
+En Mi equipo, el saldo final es el saldo inicial más los ingresos de las ventas menos el coste de los fichajes. Si se fija un máximo de ventas, la búsqueda puede recurrir a programación dinámica para controlar cuántos jugadores deben conservarse. La formación automática compara siete formaciones; el mejor resultado se certifica globalmente solo cuando todas las demás son inviables o sus cotas superiores no pueden superarlo.
+
+## Desarrollo
+
+Se ha utilizado ChatGPT/Codex como apoyo para desarrollar, revisar y probar el código. Los algoritmos y los resultados quedan disponibles para su comprobación y explicación.
 
 ## Historial de desarrollo
 
-Esta rama contiene únicamente la aplicación final y sus instrucciones. Las 384 pruebas automatizadas, herramientas de benchmark, datos sintéticos de ensayo y documentación técnica se conservan en el [commit anterior a la reducción](https://github.com/miquelfuster/Fantasy/tree/e20fdc0efa3cf421e7fb42ad89906f006e090494). Para consultar o reproducir esas pruebas, utiliza ese commit; no forman parte de la instalación final.
+Esta rama contiene únicamente la aplicación final y sus instrucciones. Las pruebas automatizadas, herramientas de benchmark, datos sintéticos de ensayo y documentación técnica se conservan en el [commit anterior a la reducción](https://github.com/miquelfuster/Fantasy/tree/e20fdc0efa3cf421e7fb42ad89906f006e090494). Para consultar o reproducir esas pruebas, utiliza ese commit; no forman parte de la instalación final.
 

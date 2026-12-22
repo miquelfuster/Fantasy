@@ -434,7 +434,10 @@ def get_catalogue():
     if catalog is None:
         st.info("Se necesita el catálogo real para utilizar el optimizador. No hay un modo de jugadores ficticios.")
         st.stop()
-    if catalog.age_hours()>24:
+    age = catalog.age_hours()
+    if age == float("inf"):
+        st.warning("No se puede verificar la fecha del catálogo. Puedes consultar el mercado, pero actualiza los datos antes de obtener nuevas alineaciones.")
+    elif age > 24:
         st.warning("Catálogo de hace más de 24 horas. Puedes consultar el mercado, pero actualiza los datos antes de obtener nuevas alineaciones.")
     return catalog
 
@@ -475,7 +478,7 @@ def activate_practice(ids, cash_m, seed):
     state.pop("alternative", None)
 
 
-def squad_settings(players,objective):
+def squad_settings(players,objective,allow_random=True):
     byid={p.id:p for p in players}
     with st.container(key="practice_station"):
         st.html('<div class="practice-copy"><b>Generar plantilla</b><span>Once aleatorio de jugadores disponibles y saldo simulado.</span></div>')
@@ -485,7 +488,7 @@ def squad_settings(players,objective):
         with b:
             cap = st.number_input("Valor máximo del once (M€, 0 = libre)", 0, 10000, 0)
         with right:
-            if st.button("Generar equipo aleatorio",type="primary",width="stretch"):
+            if st.button("Generar equipo aleatorio",type="primary",width="stretch",disabled=not allow_random):
                 try:
                     seed=random.SystemRandom().randrange(1,2**32)
                     trial=random_squad(tuple(p for p in players if p.available), objective, seed, squad_cap=cap*1_000_000 or None, cash_range=cash_range)
@@ -680,7 +683,7 @@ def main():
     owned=False
     mode="Nuevo once"
     if page=="Mi equipo":
-        current,cash,mode,settings,preview=squad_settings(players,objective)
+        current,cash,mode,settings,preview=squad_settings(players,objective,allow_random=catalog.age_hours()<=24)
         owned=mode=="Solo elegir el once actual"
         transfer=not owned
         keep_all=mode=="Completar sin vender"

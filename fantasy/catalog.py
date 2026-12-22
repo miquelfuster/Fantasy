@@ -88,7 +88,9 @@ class Catalogue:
             captured = datetime.fromisoformat(self.captured_at)
             if captured.tzinfo is None:
                 return float("inf")
-            return max(0, (datetime.now(timezone.utc) - captured).total_seconds() / 3600)
+            hours = (datetime.now(timezone.utc) - captured).total_seconds() / 3600
+            # Una fecha futura no puede probar que el catálogo sea reciente.
+            return float("inf") if hours < -5 / 60 else max(0, hours)
         except (ValueError, TypeError):
             return float("inf")
 
@@ -300,7 +302,13 @@ def load_cache(cache=CACHE):
     if not cache.is_file():
         return None
     data = json.loads(cache.read_text(encoding="utf-8"))
-    return parse_catalog(data["players"],data.get("teams"),captured_at=data["captured_at"],
+    if not isinstance(data, dict) or "players" not in data:
+        raise ValueError("La copia local del catálogo tiene un formato inválido.")
+    captured = data.get("captured_at")
+    if not isinstance(captured, str) or not captured.strip():
+        raise ValueError("La copia local no tiene una fecha de consulta válida.")
+    # No volver a fechar datos antiguos o sin fecha con la hora de lectura.
+    return parse_catalog(data["players"],data.get("teams"),captured_at=captured,
                          calendar=data.get("calendar"),week=data.get("week"))
 
 

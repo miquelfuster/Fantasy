@@ -45,7 +45,7 @@ def score(player, objective):
 
 def optimize(players, budget, formations, objective="Estimación", locked=(), excluded=(),
              method="Branch and Bound", limit=3.0, owned=False):
-    """Presupuesto exacto, puntuaciones con signo; conserva los cuatro solvers originales.
+    """Presupuesto exacto, puntuaciones con signo; utiliza los cinco métodos del comparador.
 
     La traslación de puntuaciones hace compatibles los datos reales negativos con
     el modelo base no negativo. Como todas las plantillas tienen once plazas,

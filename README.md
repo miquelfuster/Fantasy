@@ -42,11 +42,27 @@ La estimación combina un 60 % de la media de temporada y un 40 % de la media de
 
 La fuerza bruta se utiliza como referencia en muestras pequeñas. El análisis compara los mismos candidatos, formación, presupuesto y objetivo; las búsquedas interrumpidas se distinguen de los óptimos certificados. Los métodos exactos pueden tener un coste exponencial en el peor caso.
 
-Una cota superior sencilla suma los mejores puntos por posición, ignorando el precio. En Branch and Bound se ajusta además por presupuesto: para un multiplicador no negativo se puntúa cada candidato como puntos menos multiplicador por precio y se añade al final el multiplicador por el saldo restante. Esto relaja la restricción salarial y proporciona una cota que nunca infravalora el máximo factible. Una rama puede podarse si su cota no supera la puntuación del mejor once encontrado.
+### Relación con el temario (S15 y S16)
+
+El ejercicio de Fantasy de la sesión 16 pedía un 4-4-2 con 100 M€ y planteaba la mochila 0/1 con cupos. El proyecto amplía ese problema con futbolistas reales, varias formaciones y restricciones de fichajes. Al contrastar en privado los 21 jugadores de la práctica, los cuatro métodos exactos coinciden en 61,90 puntos y 100 M€; el voraz por puntos/precio devuelve 50,40 y 69 M€. No se han incorporado los jugadores inventados de la práctica al catálogo de la aplicación.
+
+Backtracking sigue el árbol de decisión de S15: incluir o no incluir cada candidato, descartar estados que incumplen los cupos o no pueden completarse dentro del saldo, y retroceder. Branch and Bound añade la poda por cota de S16. En este caso ambos recorridos usan una pila en profundidad: S16 admite este recorrido además del best-first de su ejemplo con cola de prioridad.
+
+Una adaptación segura de la cota fraccionaria explicada en S16, utilizada en la resolución anterior de la práctica, consiste en tomar el mínimo de dos relajaciones: los mejores puntos por posición sin precio y la mochila fraccionaria sin cupos. Un voraz fraccionario que también fuerza los cupos no garantiza una cota superior. Para el catálogo grande usamos una cota de presupuesto ajustada que conserva los cupos. En un nodo con puntuación acumulada v, saldo restante b y q plazas pendientes por posición,
+
+```text
+puntos finales ≤ v + λ * b + suma(mejores q valores (puntos - λ * precio) de cada posición)
+```
+
+donde λ ≥ 0 (centésimas de punto por euro). Cualquier extensión factible gasta como máximo b, así que el lado derecho no puede infravalorar su puntuación. La elección λ = 0 recupera la cota sin precio; se toma el mínimo de varias λ válidas. Las tablas por sufijo evitan recalcular los mejores valores en cada nodo. Las puntuaciones son enteras, por lo que redondear hacia abajo la cota conserva la garantía. Si la cota no puede mejorar la mejor solución factible conocida, se poda la rama.
+
+La programación dinámica de la mochila suele usar una tabla de coste O(n·W), que no es práctica cuando W está expresado en millones de euros exactos. Aquí se guardan solo los estados de coste y puntos alcanzables por posición y cuota. Un estado más caro y con igual o menor puntuación se descarta; las fronteras pueden crecer mucho y el peor caso sigue siendo costoso.
+
+En una comprobación privada del 22/12/2026 se compararon ambos Branch and Bound con las mismas muestras de 40, 100, 400 y 482 jugadores disponibles, formación 4-4-2, semillas 42/43 (la muestra completa coincide) y cuatro presupuestos por tamaño. Con 0,5 s por ejecución, la variante de profundidad y cota ajustada certificó 32/32 resultados; la variante best-first con esas cotas adaptadas de S16 certificó 14/32 y alcanzó el límite en 18/32. Por eso se conserva la variante actual: el peor caso sigue siendo exponencial y estos tiempos no son garantías universales.
 
 Para repetir la comparación desde la web, selecciona Análisis algorítmico y prueba 15, 40 y 100 candidatos, con la misma formación y objetivo. Los cinco métodos usan la misma muestra y presupuesto en cada comparación. La muestra se genera con semilla fija; los valores y tiempos pueden cambiar con la fecha del catálogo y el ordenador.
 
-En Mi equipo, el saldo final es el saldo inicial más los ingresos de las ventas menos el coste de los fichajes. Si se fija un máximo de ventas, la búsqueda puede recurrir a programación dinámica para controlar cuántos jugadores deben conservarse. La formación automática compara siete formaciones; el mejor resultado se certifica globalmente solo cuando todas las demás son inviables o sus cotas superiores no pueden superarlo.
+En Mi equipo, el saldo final es el saldo inicial más los ingresos de las ventas menos el coste de los fichajes. Si se fija un máximo de ventas, se prueba primero el motor elegido. Si alguna formación no devuelve un once que respete ese límite, se aplica programación dinámica con un estado adicional: número de jugadores conservados. La interfaz avisa cuando interviene ese segundo método; no atribuye su resultado exclusivamente al motor inicial. La formación automática compara siete formaciones; el mejor resultado se certifica globalmente solo cuando todas las demás son inviables o sus cotas superiores no pueden superarlo.
 
 ## Desarrollo
 

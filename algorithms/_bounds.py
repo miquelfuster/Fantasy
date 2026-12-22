@@ -1,9 +1,15 @@
-"""Cotas por posición y relajación lagrangiana del presupuesto.
+"""Cotas por posición y relajación del presupuesto (ampliación de S16).
+
+Una adaptación segura de la cota fraccionaria de S16 toma el mínimo
+de las cotas por posición (sin precio) y fraccionaria (sin cupos). Aquí conservamos las cuotas y ajustamos los puntos
+según el precio, para podar mejor con el catálogo grande.
 
 Para un multiplicador no negativo m/S, toda extensión factible satisface:
 S*P <= m*saldo + suma de los q mayores (S*p - m*c) por posición.
+La extensión gasta como máximo el saldo, y elegir las q mayores por
+posición no puede empeorar su puntuación ajustada. m=0 ignora el precio.
 Las sumas de mejores q se precalculan por sufijo con una recurrencia 0/1.
-El redondeo hacia abajo es exacto porque los puntos son enteros.
+Dividir y redondear hacia abajo conserva la cota: los puntos son enteros.
 """
 from models import POSITIONS
 

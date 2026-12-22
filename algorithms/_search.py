@@ -1,4 +1,8 @@
-"""DFS exacto: poda de factibilidad y, para B&B, cotas certificadas."""
+"""Árbol incluir/no incluir con pila DFS (S15/S16).
+
+Backtracking poda solo por factibilidad; Branch and Bound añade las cotas
+de puntuación. Se usa profundidad, uno de los recorridos admitidos en S16.
+"""
 from algorithms._bounds import SCALE, Interrupted, dual_candidates, improve_incumbent, suffix_tables
 from algorithms._runtime import Runtime
 from algorithms.greedy import solve as greedy

@@ -24,6 +24,7 @@ class Lineup:
     seconds: float
     nodes: int | None = None
     pruned: int | None = None
+    retention_fallback: bool = False  # Se recurrió a PD para respetar el máximo de ventas.
 
 
 def score(player, objective):

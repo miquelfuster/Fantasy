@@ -58,6 +58,9 @@ def csv_lineup(lineup,objective):
 
 def show_lineup(result,objective,budget,transfer=None):
     winner,certified,all_results,elapsed=result
+    viewed = None
+    if transfer is not None and any(row.retention_fallback for row in all_results):
+        st.caption("El cálculo ha recurrido a programación dinámica con cupos de retención para respetar el máximo de ventas.")
     if winner is None:
         st.warning("No se encontró un once válido. Revisa presupuesto, posiciones y jugadores obligatorios.")
         st.html(empty_note("Cómo desbloquear el cálculo", "Prueba con formación automática, amplía el presupuesto o retira alguna restricción. Si todos los métodos indican inviable, no existe una solución con las condiciones actuales."))
@@ -103,6 +106,7 @@ def show_lineup(result,objective,budget,transfer=None):
     editorial_table([{"Formación":r.formation,"Estado":STATUS[r.status],"Puntos":None if r.score is None else r.score/100,
                    "Valor (€)":r.cost,"Cota":None if r.upper is None else r.upper/100,
                    "Tiempo (ms)":round(r.seconds*1000,3)} for r in all_results],hide_index=True,width="stretch")
+    return viewed
 
 
 def show_transfer_plan(current,lineup,cash,baseline,objective,settings):
@@ -478,6 +482,18 @@ def activate_practice(ids, cash_m, seed):
     state.pop("alternative", None)
 
 
+def load_personal_squad(saved):
+    """Cargar otra plantilla empieza con restricciones propias, no las de una simulación."""
+    state = st.session_state
+    for key in squad_controls():
+        del state[key]
+    for key in ("practice_seed", "practice_backup", "personal_controls", "v2_result", "alternative"):
+        state.pop(key, None)
+    state["squad_missing"] = []
+    state["squad_ids"] = state["_squad_ids"] = list(saved.ids)
+    state["squad_cash"] = state["_squad_cash"] = saved.cash / 1_000_000
+
+
 def squad_settings(players,objective,allow_random=True):
     byid={p.id:p for p in players}
     with st.container(key="practice_station"):
@@ -510,6 +526,7 @@ def squad_settings(players,objective,allow_random=True):
                 st.session_state["_squad_cash"]=cash
                 st.session_state["squad_missing"]=missing
                 st.session_state.pop("v2_result",None)
+                st.session_state.pop("alternative",None)
     load_col,import_col=st.columns(2,gap="medium")
     with load_col:
         local=st.checkbox("Guardar automáticamente en este ordenador",key="local_squad",
@@ -520,13 +537,7 @@ def squad_settings(players,objective,allow_random=True):
                 if saved is None:
                     st.info("Todavía no hay una copia guardada.")
                 else:
-                    st.session_state.pop("practice_seed",None)
-                    st.session_state.pop("practice_backup",None)
-                    st.session_state["squad_missing"]=[]
-                    st.session_state["squad_ids"]=list(saved.ids)
-                    st.session_state["_squad_ids"]=list(saved.ids)
-                    st.session_state["squad_cash"]=saved.cash/1_000_000
-                    st.session_state["_squad_cash"]=saved.cash/1_000_000
+                    load_personal_squad(saved)
             except (OSError,ValueError) as exc:
                 st.error(str(exc))
     with import_col:
@@ -534,13 +545,7 @@ def squad_settings(players,objective,allow_random=True):
         if upload is not None and st.button("Cargar plantilla"):
             try:
                 saved=decode_squad(upload.getvalue())
-                st.session_state.pop("practice_seed",None)
-                st.session_state.pop("practice_backup",None)
-                st.session_state["squad_missing"]=[]
-                st.session_state["squad_ids"]=list(saved.ids)
-                st.session_state["_squad_ids"]=list(saved.ids)
-                st.session_state["squad_cash"]=saved.cash/1_000_000
-                st.session_state["_squad_cash"]=saved.cash/1_000_000
+                load_personal_squad(saved)
             except ValueError as exc:
                 st.error(str(exc))
     st.html(section_label("01", "Plantilla de partida", "Selecciona tus jugadores o utiliza el modo entrenamiento."))
@@ -731,6 +736,8 @@ def main():
         with limit_col:
             limit=st.slider("Tiempo máximo de búsqueda (s)",0.5,10.,3.,step=0.5)
         st.caption("Branch and Bound: método exacto recomendado. Greedy: aproximado.")
+        if transfer and settings["max_sales"] is not None:
+            st.caption("Si el motor elegido no obtiene un once que respete el máximo de ventas, interviene la programación dinámica con cupos de retención.")
     formations=tuple(FORMATIONS) if formation=="Automática" else (formation,)
     scenario=(identity,page,mode,tuple(p.id for p in available),tuple(p.id for p in current),cash,budget,
               formation,objective,locked,tuple(excluded),method,limit,repr(settings))
@@ -780,19 +787,20 @@ def main():
         st.html(empty_note("Todo listo para calcular" if not saved else "Configuración modificada",
                            "Pulsa "+action+" para obtener el resultado de estas condiciones. El cálculo no se ejecuta al cambiar los controles."))
     if not blocked and saved and saved[0]==scenario:
-        show_lineup(saved[1],objective,budget,saved[2])
-        if transfer and saved[1][0] is not None:
-            winner=saved[1][0]
+        viewed = show_lineup(saved[1],objective,budget,saved[2])
+        if transfer and viewed is not None:
             current_ids={p.id for p in current}
-            options={p.id:p for p in winner.players if p.id not in current_ids and p.id not in locked}
+            options={p.id:p for p in viewed.players if p.id not in current_ids and p.id not in locked}
             if options:
                 st.markdown("#### Alternativa a un fichaje")
+                st.caption(f"Alternativa para la formación {viewed.formation} que estás viendo.")
+                viewed_key = (viewed.formation, tuple(p.id for p in viewed.players))
                 unavailable=st.selectbox("Fichaje que no puedes realizar",list(options),
-                                         format_func=lambda i:label(options[i]),key="plan_b_"+str(winner.score)+str(tuple(options)))
-                alt_key=(scenario,unavailable)
+                                         format_func=lambda i:label(options[i]),key="plan_b_"+str(viewed_key))
+                alt_key=(scenario,viewed_key,unavailable)
                 if st.button("Calcular alternativa"):
                     with st.spinner("Buscando alternativa…"):
-                        alternative=optimize_transfers(available,current,cash,formations,objective,
+                        alternative=optimize_transfers(available,current,cash,(viewed.formation,),objective,
                             locked,tuple(set(excluded)|{unavailable}),method,limit,keep_all,
                             **{**settings,"buy_prices":{i:v for i,v in settings["buy_prices"].items() if i in {p.id for p in available}}})
                         st.session_state["alternative"]=(alt_key,alternative)
@@ -805,9 +813,11 @@ def main():
                         plan=build_transfer_plan(current,other.players,cash,**settings)
                         a,b,c=st.columns(3)
                         a.metric("Puntos alternativos",points(other.score))
-                        b.metric("Diferencia",f"{(other.score-winner.score)/100:+.2f} pts")
+                        b.metric("Diferencia",f"{(other.score-viewed.score)/100:+.2f} pts")
                         c.metric("Saldo final",euros(plan.cash_after))
                         st.caption("Óptimo certificado" if proven else "Mejor alternativa encontrada, sin garantía de optimalidad")
+                        if other.retention_fallback:
+                            st.caption("Esta alternativa ha recurrido a programación dinámica con cupos de retención.")
                         editorial_table([{"Acción":action,"Jugador":p.name,"Club":p.club,
                             "Precio (€)":prices.get(p.id,p.price)}
                             for action,group,prices in (("Vender",plan.sold,settings["sale_prices"]),("Comprar",plan.bought,settings["buy_prices"]))

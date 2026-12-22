@@ -463,6 +463,10 @@ def activate_practice(ids, cash_m, seed):
     if "practice_backup" not in state:
         state["practice_backup"] = (list(state.get("squad_ids", [])), state.get("squad_cash", 0.),
                                     list(state.get("squad_missing", [])))
+        state["personal_controls"] = {**state.get("personal_controls", {}), **squad_controls()}
+    # La simulación no hereda restricciones de otra plantilla.
+    for key in squad_controls():
+        del state[key]
     state["practice_seed"] = seed
     state["squad_ids"] = state["_squad_ids"] = list(ids)
     state["squad_cash"] = state["_squad_cash"] = cash_m
@@ -486,8 +490,6 @@ def squad_settings(players,objective):
                     seed=random.SystemRandom().randrange(1,2**32)
                     trial=random_squad(tuple(p for p in players if p.available), objective, seed, squad_cap=cap*1_000_000 or None, cash_range=cash_range)
                     activate_practice([p.id for p in trial.players], trial.cash / 1_000_000, seed)
-                    for key in squad_controls():
-                        del st.session_state[key]
                 except ValueError as exc:
                     st.error(str(exc))
         if "practice_seed" in st.session_state:
@@ -574,10 +576,8 @@ def squad_settings(players,objective):
     b.metric("Jugadores actuales",len(current))
     c.metric("Valor de la plantilla",euros(sum(p.price for p in current)))
     st.html(roster_summary(current))
-    if current and not (st.session_state.get("v2_result") and st.session_state["v2_result"][0][1]=="Mi equipo" and st.session_state["v2_result"][0][4]==tuple(ids)):
-        # A compact pitch at the start; the full paired pitch appears after optimization.
-        with st.container(key="current_preview"):
-            pitch(squad_preview(current,objective),objective,"Mi plantilla actual",show_status=False)
+    # La pizarra inicial se completa después de comprobar el escenario entero.
+    preview = st.empty()
     st.html(section_label("02", "Estrategia de mercado", "Elige si quieres cambiar jugadores, completar la plantilla o alinear los que ya tienes."))
     mode=st.selectbox("Qué quieres hacer",("Optimizar con fichajes y ventas","Completar sin vender","Solo elegir el once actual"),
                       key="squad_mode")
@@ -610,7 +610,7 @@ def squad_settings(players,objective):
         st.caption("Compras y ventas simuladas a los importes indicados.")
         capital=cash+sum(settings["sale_prices"].get(p.id,p.price) for p in current if p.id not in settings["reserves"])
         st.metric("Capital para el once",euros(capital))
-    return current,cash,mode,settings
+    return current,cash,mode,settings,preview
 
 
 def main():
@@ -680,7 +680,7 @@ def main():
     owned=False
     mode="Nuevo once"
     if page=="Mi equipo":
-        current,cash,mode,settings=squad_settings(players,objective)
+        current,cash,mode,settings,preview=squad_settings(players,objective)
         owned=mode=="Solo elegir el once actual"
         transfer=not owned
         keep_all=mode=="Completar sin vender"
@@ -763,6 +763,14 @@ def main():
     saved=st.session_state.get("v2_result")
     if route_slot is not None:
         route_slot.html(route_guide(page,2 if saved and saved[0]==scenario else (1 if current and page=="Mi equipo" else 0)))
+    if page=="Mi equipo" and current:
+        # Solo ocultar la plantilla previa cuando realmente hay una comparación visible.
+        comparison_visible = (not blocked and transfer and saved and saved[0]==scenario
+                              and saved[1][0] is not None)
+        if not comparison_visible:
+            with preview.container():
+                with st.container(key="current_preview"):
+                    pitch(squad_preview(current,objective),objective,"Mi plantilla actual",show_status=False)
     if blocked:
         st.html(empty_note("Revisa tu plantilla antes de continuar", "Resuelve los avisos anteriores para activar el cálculo."))
     elif not saved or saved[0]!=scenario:

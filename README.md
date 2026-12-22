@@ -26,7 +26,23 @@ La aplicación intenta actualizar los datos al iniciar una sesión y cada cuatro
 - `ui/`: componentes visuales, gráficas, estilos y fuentes con sus licencias.
 - `.streamlit/`: configuración visual.
 
-El objetivo es maximizar los puntos del once sujeto a cuotas por posición y presupuesto. Los importes se calculan en euros enteros y las puntuaciones en centésimas. Las estimaciones no garantizan resultados deportivos. Los límites de cálculo y certificados de optimalidad se distinguen en la interfaz.
+## Problema y algoritmos
+
+Buscamos seleccionar once jugadores y maximizar la suma de sus puntos estimados, sin superar el presupuesto y respetando el número de jugadores de cada posición. Es una variante de la mochila 0/1: cada jugador se incluye una sola vez. Los precios se calculan en euros enteros y las puntuaciones en centésimas.
+
+La estimación combina un 60 % de la media de temporada y un 40 % de la media de las últimas cinco jornadas disponibles. No predice con certeza el rendimiento futuro.
+
+| Método | Estrategia | Garantía |
+| --- | --- | --- |
+| Fuerza bruta | Enumera las combinaciones por posición. | Óptimo si termina. |
+| Greedy | Elige por relación puntos/precio manteniendo la factibilidad. | No garantiza el óptimo. |
+| Backtracking | Descarta ramas que no cumplen las restricciones. | Óptimo si completa la búsqueda. |
+| Branch and Bound | Añade una cota superior para descartar ramas que no pueden mejorar la solución. | Óptimo si lo certifica. |
+| Programación dinámica | Conserva estados de coste y puntos que no están dominados. | Óptimo si completa el cálculo. |
+
+La fuerza bruta se utiliza como referencia en muestras pequeñas. El análisis compara los mismos candidatos, formación, presupuesto y objetivo; las búsquedas interrumpidas se distinguen de los óptimos certificados. Los métodos exactos pueden tener un coste exponencial en el peor caso.
+
+En Mi equipo, el saldo final es el saldo inicial más los ingresos de las ventas menos el coste de los fichajes. Si se fija un máximo de ventas, la búsqueda puede recurrir a programación dinámica para controlar cuántos jugadores deben conservarse. La formación automática compara siete formaciones; no se afirma que la mejor encontrada sea óptima si alguna formación sigue sin certificar.
 
 ## Historial de desarrollo
 
